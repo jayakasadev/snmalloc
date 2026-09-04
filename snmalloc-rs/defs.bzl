@@ -1,24 +1,16 @@
-# Reusable macro for instantiating an snmalloc-rs profiling variant against a
-# caller-supplied crate universe.
+# Macro for building an snmalloc-rs profiling variant against the caller's own
+# crate universe.
 #
-# snmalloc's own MODULE.bazel `crate_universe` extension (flate2/backtrace)
-# is `dev_dependency = True`, so `@crates` is invisible to downstream
-# consumers (bzlmod skips dev_dependency extensions entirely for non-root
-# modules). Consumers that need the `profiling`/`symbolicate` Cargo features
-# therefore can't just depend on a fixed target wired to `@crates` — they
-# call this macro from their OWN BUILD.bazel, passing labels from their OWN
-# crate universe, which instantiates a private copy of the rust_library
-# bound to those labels instead.
+# snmalloc's `crate_universe` extension (flate2/backtrace) is
+# `dev_dependency = True`, so `@crates` is invisible to downstream consumers.
+# To use the `profiling` or `symbolicate` features, call this macro from your
+# own BUILD.bazel and pass labels from your own crate universe.
 #
-# `snmalloc-rs/BUILD.bazel`'s `:snmalloc_rs_profiling` /
-# `:snmalloc_rs_profiling_symbolicated` targets use this same macro
-# internally (bound to this repo's own `@crates`, for its own tests/CI) —
-# see that file for the fixed, non-reusable instantiations.
+# `snmalloc-rs/BUILD.bazel` calls this macro too, bound to this repo's
+# `@crates` for its own tests and CI.
 #
-# All source-file labels use `Label(...)`, not bare strings: a macro's bare
-# relative labels resolve against the CALLING package (e.g. a downstream
-# consumer's BUILD.bazel), not the package that defines this .bzl file.
-# `Label(...)` anchors to snmalloc-rs's own package regardless of caller.
+# Source labels use `Label(...)` rather than bare strings, which would resolve
+# against the calling package instead of this one.
 
 load("@rules_rust//rust:defs.bzl", "rust_library")
 

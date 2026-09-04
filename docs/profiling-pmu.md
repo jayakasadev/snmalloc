@@ -1,47 +1,40 @@
 # PMU profiling with snmalloc
 
-This document describes the supported workflow for attributing CPU
-performance-monitoring-unit (PMU) events — cache misses, false sharing,
-and branch mispredictions — back to the snmalloc call sites and
-allocations that caused them. snmalloc itself does **not** sample PMU
-counters: that work is delegated to the OS-provided profilers
-(`perf` on Linux, Instruments on macOS). snmalloc's contribution is to
-expose enough metadata about allocations and hint sites that the raw
-samples can be **joined** with allocator state.
+This guide shows how to trace CPU performance-monitoring-unit (PMU)
+events — cache misses, false sharing, and branch mispredictions — back
+to the snmalloc call sites that caused them.
 
-> **What's in-tree vs external.** This workflow combines three pieces.
-> snmalloc ships an in-tree allocation-site lookup API and a
-> branch-hint inventory sidecar (`branch_hints.json`). The actual PMU
-> sampling is done by external, OS-provided profilers (`perf` on Linux,
-> Instruments on macOS). The `snmalloc-tools` CLI automates the joins
-> shown here via the subcommands listed in the table (`profile-top`,
-> `pmu-join cache-misses`, `pmu-join c2c`, `pmu-join instruments`,
-> `branch-misses`). The manual command sequences below work directly
-> against the in-tree primitives if you prefer to script the joins
-> yourself. See `snmalloc-tools/README.md` for the live-process
-> limitation that applies to the cache-miss / c2c joiners.
+snmalloc does not sample PMU counters itself. Your operating system's
+profiler does that (`perf` on Linux, Instruments on macOS). snmalloc
+supplies the metadata needed to **join** those samples with allocator
+state:
+
+- an allocation-site lookup API, `snmalloc::lookup_alloc_site(addr)`;
+- a branch-hint inventory file, `branch_hints.json`.
+
+The [`snmalloc-tools`](../snmalloc-tools/README.md) CLI automates some
+of the joins below. Read its "Live-process limitation" section before
+using the cache-miss and false-sharing joiners.
 
 ## Overview
 
-| CPU microarch gap | snmalloc in-tree API | External tool | `snmalloc-tools` subcommand |
-| ----------------- | -------------------- | ------------- | --------------------------- |
-| Allocation hot-spots | `HeapProfile::top_sites()` | none — built in | `snmalloc-tools profile-top` |
-| Cache-miss attribution (Linux) | `snmalloc::lookup_alloc_site(addr)` | `perf record -e cache-misses` | `snmalloc-tools pmu-join cache-misses` |
-| False sharing (Linux) | `snmalloc::lookup_alloc_site(addr)` | `perf c2c record` | `snmalloc-tools pmu-join c2c` |
-| Cache-miss attribution (macOS) | `snmalloc::lookup_alloc_site(addr)` | Instruments (System Trace → Counters) | `snmalloc-tools pmu-join instruments` |
-| Branch-hint miss rates | `branch_hints.json` | `perf record -e branch-misses` | `snmalloc-tools branch-misses` |
+| Question | snmalloc API | External tool | `snmalloc-tools` subcommand |
+| -------- | ------------ | ------------- | --------------------------- |
+| Allocation hot-spots | `HeapProfile::top_sites()` | none | `profile-top` |
+| Cache-miss attribution (Linux) | `snmalloc::lookup_alloc_site(addr)` | `perf record -e cache-misses` | `pmu-join cache-misses` |
+| False sharing (Linux) | `snmalloc::lookup_alloc_site(addr)` | `perf c2c record` | `pmu-join c2c` |
+| Cache-miss attribution (macOS) | `snmalloc::lookup_alloc_site(addr)` | Instruments (System Trace → Counters) | none; join by hand |
+| Branch-hint miss rates | `branch_hints.json` | `perf record -e branch-misses` | `branch-misses` |
 
-The remainder of this document is one recipe per row.
+Each section below is one recipe.
 
 ## 1. Allocation hot-spots
 
-This is the only one of the four gaps that snmalloc answers entirely
-in-tree: the statistical heap profiler records per-allocation call
-stacks (see the
-[Heap Profiling](../README.md#heap-profiling) section of the project
-README). The `top_sites()` convenience method on the
-`HeapProfile` snapshot type bucket-sorts samples by their leaf
-frame and returns the heaviest call sites by bytes requested.
+snmalloc answers this one on its own. The heap profiler records call
+stacks for sampled allocations (see
+[Heap Profiling](../README.md#heap-profiling)). `top_sites()` groups
+those samples by their leaf frame and returns the heaviest sites by
+bytes requested.
 
 ### Rust example
 
@@ -77,18 +70,16 @@ fn main() {
    ...
 ```
 
-The numeric columns are unbiased Poisson estimators of total bytes
-requested through that leaf, scaled across the entire snapshot.
+The numbers are unbiased Poisson estimates of the total bytes requested
+through each leaf frame.
 
-**Automated via `snmalloc-tools profile-top`.**
+Automated by `snmalloc-tools profile-top`.
 
 ## 2. Cache-miss attribution (Linux)
 
 `perf` samples the hardware cache-miss counter and records the
-instruction pointer + call stack at each sample. snmalloc's
-contribution is `lookup_alloc_site(addr)`, which takes a data
-address (typically the one that missed the cache, recovered from the
-sample's PEBS / IBS load-latency record) and returns the call site
+instruction pointer and call stack at each sample. Pass the data address
+that missed to `lookup_alloc_site(addr)` and you get back the call site
 that allocated the chunk containing it.
 
 ### Capture
@@ -104,34 +95,28 @@ perf record \
 perf script > samples.txt
 ```
 
-`perf script` emits one block per sample: an event header, the data
-address (if the PMU event supports it — `mem_load_*` events do, raw
-`cache-misses` may not), the instruction pointer, and the stack.
+`perf script` writes one block per sample: an event header, the data
+address, the instruction pointer, and the stack. Not every event carries
+a data address — `mem_load_*` events do, raw `cache-misses` may not.
 
 ### Join with snmalloc
 
-For each sample whose data address falls within an snmalloc-managed
-region, call `snmalloc::lookup_alloc_site(addr)` from a small C++
-harness (or, via the Rust crate, the safe wrapper) to recover the
-allocation call stack. Pair the
-instruction-pointer stack (the *consumer* — who was reading the
-memory when it missed) with the allocation-site stack (the *producer*
-— who allocated the missing line) to localize the layout problem.
+For each sample whose data address is inside an snmalloc-managed region,
+call `snmalloc::lookup_alloc_site(addr)` (from C++, or through the Rust
+wrapper) to recover the allocation stack. Pairing the two stacks tells
+you who was *reading* the memory and who *allocated* it, which is what
+you need to fix a layout problem.
 
-For raw `cache-misses` samples that don't carry a data address,
-manually grep `samples.txt` for IPs known to live in your hot path,
-then look up the *first argument* (the pointer being touched) from
-the surrounding stack. The joiner automates the data-addr case and
-falls back to IP-only attribution otherwise.
+Samples without a data address fall back to instruction-pointer-only
+attribution.
 
-**Automated via `snmalloc-tools pmu-join cache-misses`.**
+Automated by `snmalloc-tools pmu-join cache-misses`.
 
 ## 3. False-sharing detection (Linux)
 
-`perf c2c` ("cache-to-cache") sniffs HITM events — loads that were
-served from a *modified* line in another core's cache — and groups
-them by cache line. Lines with high HITM counts are the false-sharing
-suspects.
+`perf c2c` ("cache-to-cache") finds HITM events — loads served from a
+*modified* line in another core's cache — and groups them by cache line.
+Lines with many HITMs are your false-sharing suspects.
 
 ### Capture
 
@@ -142,72 +127,61 @@ perf c2c record -a -- ./my-app
 perf c2c report --stdio > c2c.txt
 ```
 
-The report's "Shared Data Cache Line Table" lists each contended line
-with its physical / virtual address, the offsets within the line that
-were accessed, and the producing / consuming code locations.
+The "Shared Data Cache Line Table" lists each contended line with its
+physical and virtual address, the offsets accessed, and the code
+locations involved.
 
 ### Join with snmalloc
 
-For each contended line, pass its virtual address to
-`snmalloc::lookup_alloc_site(addr)`. Because `lookup_alloc_site`
-returns the allocation that owns the *chunk* containing the address,
-even sub-cache-line offsets resolve back to the allocation site that
-placed the two contended fields on the same line. Common results:
+Pass each contended line's virtual address to
+`snmalloc::lookup_alloc_site(addr)`. Because the lookup resolves the
+*chunk* containing the address, offsets within a line still resolve to
+the allocation site. Two common findings:
 
-- Two distinct `struct` fields land on the same line → reorder or
-  pad the struct.
-- Two array elements from a shared-mutable container collide → align
-  the allocation to a cache line.
+- Two struct fields share a line → reorder or pad the struct.
+- Two elements of a shared container collide → align the allocation to a
+  cache line.
 
-**Automated via `snmalloc-tools pmu-join c2c`.**
+Automated by `snmalloc-tools pmu-join c2c`.
 
 ## 4. Cache-miss attribution (macOS)
 
-Apple does not expose a `perf`-equivalent public API. The kperf
-framework that drives the per-CPU counters is a private SPI and is
-not callable from third-party processes without entitlements. The
-supported, no-root path is **Instruments**.
+macOS has no public `perf` equivalent; the kperf framework that drives
+per-CPU counters is a private SPI. Use **Instruments**, which needs no
+root.
 
 ### Capture
 
 1. Launch **Instruments** (ships with Xcode).
 2. Choose the **System Trace** template.
-3. Add the **Counters** instrument and configure it to sample one of
-   the cache-miss-related events (`L1D_CACHE_MISS_LD`, `L2_TLB_MISS`,
-   etc. — the exact names depend on the CPU family).
+3. Add the **Counters** instrument and configure it to sample a
+   cache-miss event (`L1D_CACHE_MISS_LD`, `L2_TLB_MISS`, etc. — the
+   available names depend on the CPU family).
 4. Attach to your process and record.
-5. **File → Export…** the trace as XML / `.trace` package.
+5. **File → Export…** the trace as XML or a `.trace` package.
 
 ### Join with snmalloc
 
-Feed the exported trace to `snmalloc-tools pmu-join instruments`.
-The tool walks the Counters samples, extracts data
-addresses (when present) and IP stacks, and joins them against
-`lookup_alloc_site` exactly as on Linux.
+There is no `snmalloc-tools` subcommand for Instruments traces. Read the
+exported Counters samples yourself, extract the data addresses and IP
+stacks, and pass the addresses to `lookup_alloc_site` as on Linux.
 
 ### Limitations
 
-- kperf is a private SPI; per-process cache-miss sampling without
-  root is limited compared to `perf`. Some events are only visible
-  system-wide.
-- Data-address attribution is not exposed for all events on all
-  Apple Silicon generations. Where unavailable, the join degrades to
-  IP-only attribution (consumer side only — you still see *who* was
-  missing, just not *which allocation* they were missing on).
-- Instruments traces are large; prefer short capture windows
-  (10–30s) over long recordings.
-
-**Automated via `snmalloc-tools pmu-join instruments`.**
+- kperf is a private SPI, so per-process sampling without root is more
+  limited than `perf`. Some events are only visible system-wide.
+- Data addresses are not exposed for every event on every Apple Silicon
+  generation. Without them you only see *who* was missing, not *which
+  allocation* they missed on.
+- Instruments traces are large; prefer short captures (10–30s).
 
 ## 5. Branch-hint miss rates
 
-snmalloc's hot path is annotated with `SNMALLOC_LIKELY` /
-`SNMALLOC_UNLIKELY` macros. A stale hint — one whose actual
-probability has drifted from the source-code assumption — costs a
-mispredicted branch on every hot-path invocation. The build emits a
-`branch_hints.json` sidecar that enumerates every hint
-site with its source location and predicted direction; joining that
-inventory with `perf record -e branch-misses` reveals stale hints.
+snmalloc's hot path is annotated with `SNMALLOC_LIKELY` and
+`SNMALLOC_UNLIKELY`. A hint whose real probability has drifted from the
+source assumption costs a mispredicted branch each time through. The
+build emits a `branch_hints.json` file listing every hint site with its
+source location and predicted direction.
 
 ### Capture
 
@@ -216,7 +190,7 @@ perf record -e branch-misses -- ./my-app
 perf report --stdio --no-children | head -100 > branch-misses.txt
 ```
 
-Restrict the report to symbols inside snmalloc to keep the noise down:
+Restrict the report to snmalloc symbols to cut the noise:
 
 ```bash
 perf report --stdio --no-children --symbol-filter='snmalloc' \
@@ -225,7 +199,7 @@ perf report --stdio --no-children --symbol-filter='snmalloc' \
 
 ### Join with `branch_hints.json`
 
-The sidecar's schema is one entry per hint:
+One entry per hint site:
 
 ```json
 {
@@ -236,35 +210,21 @@ The sidecar's schema is one entry per hint:
 }
 ```
 
-For each high-sample-count entry in `branch-misses.txt`, look up its
-source location (via `addr2line` against the binary's DWARF) and
-match against `branch_hints.json`. A hint site whose miss rate
-exceeds ~5% is a candidate for inversion (swap `LIKELY` ↔
-`UNLIKELY`) or removal.
+For each high-count entry in `branch-misses.txt`, resolve its source
+location with `addr2line` against the binary's DWARF and match it
+against `branch_hints.json`. A hint site missing more than about 5% of
+the time is worth inverting (swap `LIKELY` and `UNLIKELY`) or removing.
 
-**Automated via `snmalloc-tools branch-misses`.**
+Automated by `snmalloc-tools branch-misses`.
 
-## What snmalloc does NOT do
+## What snmalloc does not do
 
-By design, snmalloc keeps its allocator hot path free of PMU
-sampling code. Specifically:
+The allocator itself contains no PMU sampling code. It does not:
 
-- **No built-in PMU sampling in the allocator binary.** snmalloc does
-  not call `perf_event_open`, does not link against libpfm, and does
-  not arm any hardware counters at runtime.
-- **No kperf / private-SPI calls on macOS.** snmalloc never touches
-  kperf. Cache-miss data on macOS must come from Instruments.
-- **No ETW counters on Windows.** snmalloc does not register any ETW
-  providers for PMU events.
-- **No on-line cache-miss attribution.** The allocator does not learn
-  about cache misses at runtime; it has no callback path from the CPU
-  to the allocator. Attribution is offline, after `perf` / Instruments
-  has finished recording.
+- call `perf_event_open`, link libpfm, or arm hardware counters;
+- call kperf or any private SPI on macOS;
+- register ETW providers for PMU events on Windows;
+- learn about cache misses at runtime.
 
-These are deliberate non-goals. The OS-provided profilers do the
-sampling work much better than an in-process sampler could, and
-keeping the allocator hot path free of PMU plumbing preserves
-snmalloc's "two-branch fast path" property. snmalloc's job is to
-expose *enough metadata* (allocation sites, branch-hint inventory)
-that the external samples can be attributed back to allocator
-behavior; the sampling itself stays outside.
+All attribution is offline, after `perf` or Instruments has finished
+recording.

@@ -1,23 +1,15 @@
 // SPDX-License-Identifier: MIT
 //
 // Public C ABI for aggregated allocator telemetry: the layout of
-// `struct snmalloc_full_stats` and the prototype of the
-// `snmalloc_get_full_stats` getter (defined in
-// `src/snmalloc/override/stats_export.cc`).
+// `struct snmalloc_full_stats` and the `snmalloc_get_full_stats` getter,
+// defined in `src/snmalloc/override/stats_export.cc`.
 //
-// This header exposes ONLY POD types and uses fixed-width integers from
-// `<stdint.h>` so the layout is stable across:
+// Only POD types and fixed-width integers appear here, so the layout is stable
+// for the Rust binding in `snmalloc-sys` and for C++ callers that do not want
+// to depend on the Config templates.
 //
-//   * the C ABI consumed by the Rust binding in `snmalloc-sys`;
-//   * any other in-tree C++ consumer that wants to read aggregated
-//     telemetry without depending on the (much larger) C++ Config
-//     template surface.
-//
-// Currently only `bytes_in_use` and `peak_bytes_in_use` are populated;
-// all other fields read as zero.  The two live fields delegate to
-// `snmalloc::StatsRange::get_current_usage` /
-// `snmalloc::StatsRange::get_peak_usage`, the same source that backs the
-// Rust `SnMalloc::memory_stats()` getter.
+// Which fields carry data depends on how snmalloc was built; see the field
+// documentation below.  Fields that a build does not populate read as zero.
 
 #pragma once
 
@@ -30,57 +22,35 @@
 /**
  * Wire-format version for `struct snmalloc_full_stats`.
  *
- * Incremented when the struct gains a new field at a previously-reserved
- * slot or when the trailing `reserved[]` block is consumed.  Consumers
- * should read this field first and treat any value greater than the
- * version they were compiled against as "additional fields present,
- * ignored" -- the prefix layout is stable.
+ * Bumped whenever a slot from `reserved[]` starts carrying real data.  The
+ * offsets of already-defined fields never change, so a consumer that reads
+ * this field first can treat a higher-than-expected version as "extra fields I
+ * do not know about" and ignore them.
  *
- * History:
- *
- *   1 -- initial wire format.
- *
- *   2 -- `reserved[0..15]` is now the `LargeBuddyRange` free-chunk
- *        histogram (log2-bucketed counts of currently-free chunks at
- *        sizes `1 << (MIN_CHUNK_BITS + i)` for `i` in
- *        `[0, SNMALLOC_FULL_STATS_FREECHUNK_BUCKETS - 1]`).  Older
- *        version-1 consumers that ignore the reserved block continue
- *        to read the same `bytes_committed` /
- *        `bytes_decommitted_to_os` values: the change is strictly
- *        additive within the existing reserved slot pool, so the
- *        offsets of every previously-defined field are preserved.
+ * Version 2 added the free-chunk histogram in `reserved[0..15]`.
  */
 #define SNMALLOC_FULL_STATS_VERSION 2u
 
 /**
- * Number of log2 buckets occupied by the free-chunk histogram.  The
- * histogram lives in `reserved[0..N-1]` where
- * `N == SNMALLOC_FULL_STATS_FREECHUNK_BUCKETS`; bucket `i` carries the
- * count of currently-free chunks of size `1 << (MIN_CHUNK_BITS + i)`
- * bytes held inside any `LargeBuddyRange` Buddy.
+ * Number of `reserved[]` slots used by the free-chunk histogram.  Slot `i`
+ * counts free chunks of size `1 << (MIN_CHUNK_BITS + i)` bytes.
  */
 #define SNMALLOC_FULL_STATS_FREECHUNK_BUCKETS 16u
 
 /**
- * Number of size-class slots reserved in the per-class histograms.
- * snmalloc has 64 small-object size classes plus 18 large-object
- * classes; the widest slot (64) is reserved so the per-class fields can
- * be populated without renegotiating the layout.
+ * Number of slots in each per-size-class array.  Wide enough for snmalloc's 64
+ * small-object size classes.
  */
 #define SNMALLOC_FULL_STATS_SIZECLASS_SLOTS 64u
 
 /**
- * Number of histogram buckets for the allocation-lifetime distribution.
- * Sized to cover a wide log2-spaced range from nanoseconds to days
- * without forcing a layout change later.
+ * Number of buckets in the allocation-lifetime histogram.
  */
 #define SNMALLOC_FULL_STATS_LIFETIME_BUCKETS 32u
 
 /**
- * Trailing reserved slots for forward-compatible additions.  New fields
- * in subsequent revisions are taken from this pool; the
- * `SNMALLOC_FULL_STATS_VERSION` macro tells consumers which fields are
- * actually live.
+ * Size of the trailing `reserved[]` pool.  Later revisions take new fields
+ * from here; `SNMALLOC_FULL_STATS_VERSION` says how many are in use.
  */
 #define SNMALLOC_FULL_STATS_RESERVED_SLOTS 64u
 
@@ -90,67 +60,57 @@ extern "C"
 #endif
 
   /**
-   * Aggregated allocator telemetry snapshot.  Bit-for-bit identical
-   * across the C / Rust FFI boundary.
+   * Aggregated allocator telemetry snapshot.  Layout is identical on both
+   * sides of the C / Rust FFI boundary.
    *
    * Field semantics:
    *
    *   `version`
-   *     Wire-format version (`SNMALLOC_FULL_STATS_VERSION` at the time
-   *     the producer was built).  Always populated.
+   *     `SNMALLOC_FULL_STATS_VERSION` as of the producer's build.
    *
    *   `bytes_in_use` / `peak_bytes_in_use`
-   *     OS-level reservation bytes, range granularity (not the count of
-   *     live individual allocations).  Sourced from the existing
-   *     `StatsRange` accounting; identical numbers to what the Rust
-   *     `SnMalloc::memory_stats()` getter returns.
+   *     Bytes reserved from the OS, at range granularity -- not a total of
+   *     live allocation sizes.  Same numbers the Rust
+   *     `SnMalloc::memory_stats()` getter reports.
    *
    *   `bytes_mapped` / `bytes_committed` / `bytes_decommitted_to_os`
-   *     Mapping / commit accounting.  Currently zero.
+   *     Byte counts for mapped, committed, and released-to-OS memory.
    *
    *   `fast_path_allocs` / `slow_path_allocs` / `fast_path_deallocs` /
    *   `remote_deallocs` / `message_queue_drains` /
    *   `cross_thread_messages_received`
-   *     Hot-path counters.  Currently zero.
+   *     Frontend operation counters, summed over all threads.  Zero unless
+   *     built with SNMALLOC_STATS_BASIC.
    *
    *   `total_live_bytes_by_class[]` / `total_live_count_by_class[]` /
    *   `cumulative_alloc_by_class[]` / `cumulative_dealloc_by_class[]`
-   *     Per-size-class histograms, indexed by snmalloc small-object size
-   *     class.  Currently zero.
+   *     Per-size-class totals, indexed by small-object size class.  Zero
+   *     unless built with SNMALLOC_STATS_FULL.
    *
    *   `lifetime_buckets_ns[]`
-   *     log2-spaced allocation-lifetime histogram.  Currently zero.
+   *     Allocation lifetimes bucketed by log2 nanoseconds.  Zero unless built
+   *     with both SNMALLOC_PROFILE and SNMALLOC_STATS_FULL.
    *
    *   `reserved[]`
-   *     Forward-compat slot pool.  As of `SNMALLOC_FULL_STATS_VERSION = 2`
-   *     the first `SNMALLOC_FULL_STATS_FREECHUNK_BUCKETS` (== 16) slots
-   *     carry the log2-bucketed free-chunk histogram of the
-   *     `LargeBuddyRange` pools: `reserved[i]` is the count of
-   *     currently-free chunks of size `1 << (MIN_CHUNK_BITS + i)` bytes
-   *     for `i` in `[0, 15]`.  Slots `reserved[16..]` remain zero and
-   *     are still available for future additive extensions; the offsets
-   *     of every previously-defined field above stay fixed.
+   *     Slots for future fields.  As of version 2, `reserved[i]` for `i` in
+   *     `[0, 15]` counts free chunks of size `1 << (MIN_CHUNK_BITS + i)` bytes
+   *     across the `LargeBuddyRange` caches.  The rest read as zero.
    */
   struct snmalloc_full_stats
   {
-    /* Wire-format version (always populated). */
     uint32_t version;
-    /* Explicit padding so the following uint64_t fields are naturally
-     * aligned regardless of compiler/platform.  The layout below is the
-     * canonical wire form: any future change to this header must
-     * preserve the offsets of the already-defined fields. */
+    /* Explicit padding so the uint64_t fields below are naturally aligned on
+     * every compiler and platform.  Any change to this struct must keep the
+     * offsets of the fields already defined here. */
     uint32_t _pad0;
 
-    /* Live OS-level reservation (delegated to StatsRange). */
     uint64_t bytes_in_use;
     uint64_t peak_bytes_in_use;
 
-    /* Mapping / commit accounting. */
     uint64_t bytes_mapped;
     uint64_t bytes_committed;
     uint64_t bytes_decommitted_to_os;
 
-    /* Hot-path counters. */
     uint64_t fast_path_allocs;
     uint64_t slow_path_allocs;
     uint64_t fast_path_deallocs;
@@ -158,29 +118,23 @@ extern "C"
     uint64_t message_queue_drains;
     uint64_t cross_thread_messages_received;
 
-    /* Per-size-class histograms. */
     uint64_t total_live_bytes_by_class[SNMALLOC_FULL_STATS_SIZECLASS_SLOTS];
     uint64_t total_live_count_by_class[SNMALLOC_FULL_STATS_SIZECLASS_SLOTS];
     uint64_t cumulative_alloc_by_class[SNMALLOC_FULL_STATS_SIZECLASS_SLOTS];
     uint64_t cumulative_dealloc_by_class[SNMALLOC_FULL_STATS_SIZECLASS_SLOTS];
 
-    /* log2-spaced allocation-lifetime distribution. */
     uint64_t lifetime_buckets_ns[SNMALLOC_FULL_STATS_LIFETIME_BUCKETS];
 
-    /* Forward-compat reserve pool. */
     uint64_t reserved[SNMALLOC_FULL_STATS_RESERVED_SLOTS];
   };
 
   /**
-   * Populate `*out` with a coherent snapshot of allocator telemetry.
+   * Fill in `*out` with a telemetry snapshot.  `out` must be non-NULL.
    *
-   * The function zero-initialises `*out` first (so unpopulated fields
-   * read as zero on every platform), then fills in `version`,
-   * `bytes_in_use`, and `peak_bytes_in_use`.
-   *
-   * `out` must be non-NULL.  No allocator state is mutated -- the call
-   * is a pure read.  Safe to call from any thread at any point in the
-   * process lifetime (the underlying `StatsRange` counters are atomic).
+   * `*out` is zeroed first, so fields this build does not populate read as
+   * zero.  Read-only and safe to call from any thread at any time.  The
+   * counters are read one at a time, so the result is not a consistent
+   * point-in-time view of a running process.
    */
   SNMALLOC_EXPORT void snmalloc_get_full_stats(struct snmalloc_full_stats* out);
 

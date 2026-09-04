@@ -17,20 +17,13 @@ include = [
     "upstream/CMakeLists.txt",
     "upstream/src/**",
     "upstream/fuzzing/**",
-    # Vendor scripts/dump_branch_hints.py so the published snmalloc-sys
-    # tarball can regenerate the branch-hints JSON sidecar consumed by
-    # snmalloc-tools. Without this entry the script lives only at the
-    # upstream repo root and is stripped from the crate package.
+    # Ships scripts/dump_branch_hints.py, so the published tarball can
+    # regenerate the branch-hints JSON that snmalloc-tools reads.
     "upstream/scripts/**",
-    # Vendor the upstream cmake/ directory so the bundled
-    # snmalloc CMakeLists.txt can `include(...)` its sidecar
-    # modules.  Today this is `snmalloc_pgo.cmake` (included
-    # unconditionally at CMakeLists.txt:138) and
-    # `run_coverage.cmake` (referenced from coverage runs).
-    # Without this whitelist, `cargo package` strips the
-    # directory and downstream `cargo build` of the published
-    # `snmalloc-sys` tarball fails with
-    # `include could not find requested file: snmalloc_pgo.cmake`.
+    # Ships the upstream cmake/ directory, so the bundled CMakeLists.txt can
+    # `include(...)` snmalloc_pgo.cmake and run_coverage.cmake.  Without this,
+    # `cargo package` drops the directory and building the published tarball
+    # fails with `include could not find requested file: snmalloc_pgo.cmake`.
     "upstream/cmake/**",
 ]
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -53,26 +46,16 @@ usecxx17 = []
 check = []
 lto = []
 notls = []
-## Tiered allocator stats.
+## Tiered allocator stats.  Each feature sets a CMake option; see
+## snmalloc-sys/build.rs.
 #
-# Three knobs exposed via Cargo features map to the corresponding
-# CMake options (see snmalloc-sys/build.rs):
-#
-#   * `stats-basic` -- enable the BASIC tier (frontend fast/slow path
-#                      counters + backend commit/decommit accounting +
-#                      largebuddy free-chunk histogram).  Target
-#                      <= 2% overhead vs OFF on the small/medium/
-#                      mixed bench groups.  Maps to
-#                      `-DSNMALLOC_STATS_BASIC=ON`.
-#   * `stats-full`  -- enable the FULL tier (BASIC + per-size-class
-#                      histogram + lifetime histogram).  Target
-#                      <= 20% overhead.  Maps to
-#                      `-DSNMALLOC_STATS_FULL=ON` which, in the
-#                      CMake layer, implicitly also enables BASIC.
-#   * `stats`       -- backwards-compatible alias for `stats-basic`.
-#                      Pre-existing consumers using
-#                      `features = ["stats"]` continue to compile
-#                      and link unchanged.
+#   * `stats-basic` -- BASIC tier: frontend fast/slow path counters, backend
+#                      commit/decommit accounting, largebuddy free-chunk
+#                      histogram.  Sets `-DSNMALLOC_STATS_BASIC=ON`.
+#   * `stats-full`  -- FULL tier: BASIC plus per-size-class and lifetime
+#                      histograms.  Sets `-DSNMALLOC_STATS_FULL=ON`, which
+#                      also enables BASIC.
+#   * `stats`       -- alias for `stats-basic`.
 stats = ["stats-basic"]
 stats-basic = []
 stats-full = ["stats-basic"]
@@ -85,17 +68,3 @@ check-loads = []
 pageid = []
 gwp-asan = []
 profiling = []
-
-# Fat LTO + a single codegen unit.  This crate publishes the `.rlib`
-# that links the C++ snmalloc thunks into the consumer; LTO settings
-# must be present here as well as in `snmalloc-rs/Cargo.toml` for
-# rustc's cross-crate LTO pass to actually inline through the
-# `extern "C"` FFI surface (otherwise every alloc/dealloc pays a real
-# call across the crate boundary).
-[profile.release]
-lto = "fat"
-codegen-units = 1
-
-[profile.bench]
-lto = "fat"
-codegen-units = 1

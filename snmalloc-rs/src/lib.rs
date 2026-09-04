@@ -1,8 +1,8 @@
 #![no_std]
 //! `snmalloc-rs` provides a wrapper for [`microsoft/snmalloc`](https://github.com/microsoft/snmalloc) to make it usable as a global allocator for rust.
 //! snmalloc is a research allocator. Its key design features are:
-//! - Memory that is freed by the same thread that allocated it does not require any synchronising operations.
-//! - Freeing memory in a different thread to initially allocated it, does not take any locks and instead uses a novel message passing scheme to return the memory to the original allocator, where it is recycled.
+//! - Memory that is freed by the same thread that allocated it doesn't require any synchronising operations.
+//! - Freeing memory in a different thread to initially allocated it, doesn't take any locks and instead uses a novel message passing scheme to return the memory to the original allocator, where it is recycled.
 //! - The allocator uses large ranges of pages to reduce the amount of meta-data required.
 //!
 //! The benchmark is available at the [paper](https://github.com/microsoft/snmalloc/blob/master/snmalloc.pdf) of `snmalloc`
@@ -33,7 +33,7 @@
 //! `snmalloc-sys/build.rs` when the feature is on) `snmalloc-rs` can
 //! capture **Poisson-sampled** snapshots of currently-live allocations
 //! and emit them in either the collapsed flamegraph format or Google's
-//! pprof protobuf.  End-to-end example:
+//! pprof protobuf. End-to-end example:
 //!
 //! ```no_run
 //! # #[cfg(feature = "profiling")]
@@ -62,7 +62,7 @@
 //! ```
 //!
 //! See [`HeapProfile::write_flamegraph`] for the folded-stack format and
-//! [`HeapProfile::write_pprof`] for the pprof protobuf format.  For
+//! [`HeapProfile::write_pprof`] for the pprof protobuf format. For
 //! continuous (streaming) sampling rather than one-shot snapshots see
 //! [`ProfilingSession::start`].
 extern crate snmalloc_sys as ffi;
@@ -76,9 +76,9 @@ use core::{
 ///
 /// The module is compiled unconditionally so that downstream code can
 /// always refer to [`HeapProfile`] / [`BtSample`] / the snapshot
-/// methods on [`SnMalloc`] without conditional compilation.  When the
+/// methods on [`SnMalloc`] without conditional compilation. When the
 /// `profiling` Cargo feature (and the matching C-side
-/// `SNMALLOC_PROFILE` build flag) are not enabled, the FFI returns
+/// `SNMALLOC_PROFILE` build flag) aren't enabled, the FFI returns
 /// no-op responses and the safe wrappers degrade to empty results --
 /// see [`profile`] for details.
 pub mod profile;
@@ -86,14 +86,14 @@ pub mod profile;
 /// Runtime configuration helpers: a typed [`ProfileConfig`] struct
 /// plus an env-var-driven initializer
 /// ([`SnMalloc::init_profiling_from_env`]) so binaries can opt into
-/// heap profiling at the command line without recompiling.  See
+/// heap profiling at the command line without recompiling. See
 /// [`config`] for the env-var contract.
 pub mod config;
 
-/// Text-dump API -- safe Rust wrapper around the
-/// `snmalloc_dump_stats_to_buffer` C ABI.  Two-phase
+/// Text-dump API — safe Rust wrapper around the
+/// `snmalloc_dump_stats_to_buffer` C ABI. Two-phase
 /// (size-query + alloc + fill) write into a borrowed
-/// `std::io::Write` sink.  See [`SnMalloc::dump_stats`].
+/// `std::io::Write` sink. See [`SnMalloc::dump_stats`].
 pub mod stats_dump;
 
 /// Google pprof Profile protobuf encoder.
@@ -102,7 +102,7 @@ pub mod stats_dump;
 /// the subset of [`pprof`](https://github.com/google/pprof) the
 /// snmalloc heap profile maps onto: two sample-type axes
 /// (`alloc_objects`/count and `alloc_space`/bytes) plus a per-stack
-/// location/function chain.  Exposed externally via the
+/// location/function chain. Exposed externally via the
 /// [`HeapProfile::write_pprof`] convenience wrapper.
 pub(crate) mod pprof;
 
@@ -110,7 +110,7 @@ pub(crate) mod pprof;
 ///
 /// Lifts the C-level `sn_rust_profile_streaming_*` FFI surface into
 /// an RAII [`streaming::ProfilingSession`] handle plus a borrowed
-/// [`streaming::StreamSample`] view of each broadcast sample.  Only
+/// [`streaming::StreamSample`] view of each broadcast sample. Only
 /// compiled when the `profiling` Cargo feature is on, since the
 /// underlying FFI symbols only do useful work in that configuration
 /// and the wrapper depends on `std::sync` primitives.
@@ -122,7 +122,7 @@ pub mod streaming;
 /// Provides [`criterion::bench_with_profile`] and
 /// [`criterion::bench_with_profile_batched`], thin wrappers around a
 /// single [`streaming::ProfilingSession`] that surround the criterion
-/// measurement loop.  Gated on `feature = "profiling"` AND
+/// measurement loop. Gated on `feature = "profiling"` AND
 /// `feature = "criterion-integration"` so that neither criterion nor
 /// flate2 are pulled into a default build.
 #[cfg(all(feature = "profiling", feature = "criterion-integration"))]
@@ -134,7 +134,7 @@ pub use profile::{BtSample, Frames, HeapProfile, HotSite, HotSpotKey, Weight};
 pub use profile::clear_symbol_cache;
 pub use config::{ProfileConfig, ENV_PROFILE_ENABLE, ENV_PROFILE_RATE};
 
-/// Re-export of the wire-format version constant.  Lets downstream
+/// Re-export of the wire-format version constant. Lets downstream
 /// consumers compare against `FullAllocStats::version` without
 /// depending on the `snmalloc-sys` crate directly.
 ///
@@ -144,7 +144,7 @@ pub use config::{ProfileConfig, ENV_PROFILE_ENABLE, ENV_PROFILE_RATE};
 #[cfg(feature = "stats-basic")]
 pub use ffi::SNMALLOC_FULL_STATS_VERSION;
 
-/// Re-export of the free-chunk histogram bucket count.  Equal to `16`.
+/// Re-export of the free-chunk histogram bucket count. Equal to `16`.
 /// See [`FullAllocStats::free_chunk_histogram`].
 #[cfg(feature = "stats-basic")]
 pub use ffi::SNMALLOC_FULL_STATS_FREECHUNK_BUCKETS;
@@ -158,7 +158,7 @@ pub use streaming::{ProfilingSession, StreamSample, StreamingError};
 /// reserved from the OS, not the count of live individual allocations.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct AllocStats {
-    /// Bytes currently reserved from the OS.
+    /// Bytes reserved from the OS.
     pub current_memory_usage: usize,
     /// High-water mark of `current_memory_usage`.
     pub peak_memory_usage: usize,
@@ -167,39 +167,39 @@ pub struct AllocStats {
 /// Aggregated allocator telemetry snapshot.
 ///
 /// Idiomatic Rust mirror of `struct snmalloc_full_stats` from the C
-/// header `src/snmalloc/global/stats_export.h`.  Field semantics are
+/// header `src/snmalloc/global/stats_export.h`. Field semantics are
 /// documented on the FFI struct
 /// [`snmalloc_sys::snmalloc_full_stats`]; the Rust mirror exists so
 /// callers don't need to depend on the `snmalloc-sys` crate directly.
 ///
 /// The struct is `Copy` and `Default` (all-zero) so callers can
-/// trivially compute diffs across two snapshots.  Available only
+/// trivially compute diffs across two snapshots. Available only
 /// when the `stats-basic` (or, by implication, the `stats-full` or
 /// legacy `stats`) Cargo feature is on; without one of those
-/// `full_stats()` does not exist (compile-time gate, not a
+/// `full_stats()` doesn't exist (compile-time gate, not a
 /// runtime-zero stub).
 ///
-/// Stats are tiered.  The struct layout is identical across the two
-/// tiers (ABI preserved); fields that the BASIC tier does not maintain
-/// simply read as zero.  Specifically:
+/// Stats are tiered. The struct layout is identical across the two
+/// tiers (ABI preserved); fields that the BASIC tier doesn't maintain
+/// read as zero. Specifically:
 ///
-///   * BASIC populates: `version`, `bytes_in_use`,
-///     `peak_bytes_in_use`, `bytes_mapped`, `bytes_committed`,
-///     `bytes_decommitted_to_os`, `fast_path_allocs`,
-///     `slow_path_allocs`, `fast_path_deallocs`,
-///     `remote_deallocs`, `message_queue_drains`,
-///     `cross_thread_messages_received`, and the
-///     `LargeBuddyRange` free-chunk histogram via
-///     [`FullAllocStats::free_chunk_histogram`].
-///   * FULL adds: `total_live_bytes_by_class`,
-///     `total_live_count_by_class`, `cumulative_alloc_by_class`,
-///     `cumulative_dealloc_by_class`, and
-///     `lifetime_buckets_ns` (the lifetime histogram, which
-///     additionally requires `SNMALLOC_PROFILE` to be on at the
-///     C++ level for the bucket bumps to fire).
+///  * BASIC populates: `version`, `bytes_in_use`,
+///  `peak_bytes_in_use`, `bytes_mapped`, `bytes_committed`,
+///  `bytes_decommitted_to_os`, `fast_path_allocs`,
+///  `slow_path_allocs`, `fast_path_deallocs`,
+///  `remote_deallocs`, `message_queue_drains`,
+///  `cross_thread_messages_received`, and the
+///  `LargeBuddyRange` free-chunk histogram via
+///  [`FullAllocStats::free_chunk_histogram`].
+///  * FULL adds: `total_live_bytes_by_class`,
+///  `total_live_count_by_class`, `cumulative_alloc_by_class`,
+///  `cumulative_dealloc_by_class`, and
+///  `lifetime_buckets_ns` (the lifetime histogram, which
+///  additionally requires `SNMALLOC_PROFILE` to be on at the
+///  C++ level for the bucket bumps to fire).
 ///
 /// `Default` is implemented manually rather than derived because
-/// stable Rust's `derive(Default)` does not yet cover fixed-size
+/// stable Rust's `derive(Default)` doesn't yet cover fixed-size
 /// arrays larger than 32 elements; the explicit impl below
 /// hand-writes the all-zero initializer for the per-size-class
 /// histograms (64 slots each) and the lifetime histogram (32 slots).
@@ -207,18 +207,18 @@ pub struct AllocStats {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FullAllocStats {
     /// Wire-format version of the snapshot (the producer's
-    /// `SNMALLOC_FULL_STATS_VERSION`).  Callers MAY compare against
+    /// `SNMALLOC_FULL_STATS_VERSION`). Callers MAY compare against
     /// [`ffi::SNMALLOC_FULL_STATS_VERSION`] to detect newer fields they
     /// don't yet know about; the prefix layout is stable.
     pub version: u32,
-    /// Bytes currently reserved from the OS (range granularity, same
+    /// Bytes reserved from the OS (range granularity, same
     /// source as [`SnMalloc::memory_stats`]).
     pub bytes_in_use: u64,
     /// High-water mark of `bytes_in_use`.
     pub peak_bytes_in_use: u64,
-    /// Bytes currently mapped from the OS.
+    /// Bytes mapped from the OS.
     pub bytes_mapped: u64,
-    /// Bytes currently committed (writable / RSS-eligible).
+    /// Bytes committed (writable / RSS-eligible).
     pub bytes_committed: u64,
     /// Cumulative bytes decommitted back to the OS.
     pub bytes_decommitted_to_os: u64,
@@ -244,12 +244,11 @@ pub struct FullAllocStats {
     pub cumulative_dealloc_by_class: [u64; ffi::SNMALLOC_FULL_STATS_SIZECLASS_SLOTS],
     /// Log2-spaced allocation-lifetime histogram.
     pub lifetime_buckets_ns: [u64; ffi::SNMALLOC_FULL_STATS_LIFETIME_BUCKETS],
-    /// Forward-compat reserve pool.  As of `SNMALLOC_FULL_STATS_VERSION = 2`
+    /// Forward-compat reserve pool. As of `SNMALLOC_FULL_STATS_VERSION = 2`
     /// `reserved[0..16]` carries the log2-bucketed `LargeBuddyRange`
     /// free-chunk histogram; prefer the typed accessor
     /// [`FullAllocStats::free_chunk_histogram`] for that view.
-    /// Slots `reserved[16..]` remain zero and are reserved for future
-    /// additive extensions.
+    /// In version 2, `reserved[16..]` is zero.
     pub reserved: [u64; ffi::SNMALLOC_FULL_STATS_RESERVED_SLOTS],
 }
 
@@ -260,7 +259,7 @@ impl FullAllocStats {
     ///
     /// Bucket `i` is the count of currently-free chunks of size
     /// `1 << (MIN_CHUNK_BITS + i)` bytes held inside any
-    /// `LargeBuddyRange` Buddy at the moment the snapshot was taken;
+    /// `LargeBuddyRange` Buddy when the snapshot was taken;
     /// `MIN_CHUNK_BITS` is `14` (16 KiB) on the default build, so the
     /// 16 buckets cover sizes from 16 KiB up to `16 KiB << 15` = 512 MiB.
     ///
@@ -282,9 +281,9 @@ impl FullAllocStats {
 #[cfg(feature = "stats-basic")]
 impl Default for FullAllocStats {
     /// All-zero default, matching the post-`memset` state of a fresh
-    /// `snmalloc_full_stats` on the C side.  Useful as a baseline when
+    /// `snmalloc_full_stats` on the C side. Useful as a baseline when
     /// computing deltas across two snapshots; the
-    /// `SNMALLOC_FULL_STATS_VERSION` constant is intentionally NOT
+    /// `SNMALLOC_FULL_STATS_VERSION` constant is NOT
     /// populated here so a `Default::default()` value is trivially
     /// distinguishable from a real snapshot.
     fn default() -> Self {
@@ -346,11 +345,11 @@ impl SnMalloc {
     ///
     /// Calls the underlying `snmalloc_get_full_stats` C ABI and copies
     /// every field across into the idiomatic Rust mirror
-    /// [`FullAllocStats`].  Which fields carry meaningful values depends
+    /// [`FullAllocStats`]. Which fields carry meaningful values depends
     /// on the stats tier; see [`FullAllocStats`] for the BASIC / FULL
-    /// breakdown.  Fields the active tier does not maintain read as zero.
+    /// breakdown. Fields the active tier doesn't maintain read as zero.
     ///
-    /// No allocator state is mutated -- the call is a pure read backed
+    /// No allocator state is mutated — the call is a pure read backed
     /// by atomic counters and safe to invoke from any thread.
     ///
     /// Gated behind the `stats` Cargo feature so consumers that don't
@@ -360,7 +359,7 @@ impl SnMalloc {
     #[cfg(feature = "stats-basic")]
     pub fn full_stats() -> FullAllocStats {
         // SAFETY: the C function fills `raw` in full via memset+writes
-        // before returning; no field is left uninitialised.  We pass
+        // before returning; no field is left uninitialised. We pass
         // a stack-local pointer with the correct alignment.
         let mut raw: ffi::snmalloc_full_stats = unsafe { core::mem::zeroed() };
         unsafe { ffi::snmalloc_get_full_stats(&mut raw) };
@@ -387,23 +386,9 @@ impl SnMalloc {
         }
     }
 
-    // ------------------------------------------------------------------
-    // Runtime tunables.
-    //
-    // Three process-wide knobs (Poisson sample interval, chunk decay
-    // window, per-thread local-cache cap) that used to be compile-time
-    // constants.  Exposed unconditionally -- NOT gated on the `stats`
-    // or `profiling` features -- because the underlying C ABI shims
-    // are always linked into the Rust archive, and the tunables are
-    // useful in every build flavour.  Setting the sample interval in
-    // a non-profile build is harmless (stored only); rebuilding with
-    // `profiling` on then picks it up automatically.
-    //
-    // All six methods are safe to call from any thread at any point in
-    // the process lifetime, including before the first allocation.
 
     /// Set the mean Poisson sampling interval for the heap profiler,
-    /// in bytes.  Zero disables sampling.  Mirrors into the profiler's
+    /// in bytes. Zero disables sampling. Mirrors into the profiler's
     /// `Sampler::set_sampling_rate` when the underlying C build has
     /// `SNMALLOC_PROFILE` defined (the `profiling` Cargo feature
     /// sets that flag); otherwise stored only.
@@ -423,8 +408,8 @@ impl SnMalloc {
         unsafe { ffi::snmalloc_get_sample_interval() }
     }
 
-    /// Set the chunk decay window, in milliseconds.  Zero is a valid
-    /// value.  The backend read-side hook for this tunable is a
+    /// Set the chunk decay window, in milliseconds. Zero is a valid
+    /// value. The backend read-side hook for this tunable is a
     /// follow-up; at present the setter stores only.
     #[inline]
     pub fn set_decay_rate(milliseconds: u32) {
@@ -437,7 +422,7 @@ impl SnMalloc {
         unsafe { ffi::snmalloc_get_decay_rate() }
     }
 
-    /// Set the per-thread local-cache cap, in bytes.  The per-thread
+    /// Set the per-thread local-cache cap, in bytes. The per-thread
     /// cache read-side hook is a follow-up; at present the setter
     /// stores only.
     #[inline]
@@ -470,7 +455,7 @@ unsafe impl GlobalAlloc for SnMalloc {
     /// - `alignment` is greater than zero
     /// - Other constrains are the same as the rust standard library.
     ///
-    /// The program may be forced to abort if the constrains are not full-filled.
+    /// The program may be forced to abort if the constrains aren't full-filled.
     #[inline(always)]
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         match layout.size() {
@@ -484,7 +469,7 @@ unsafe impl GlobalAlloc for SnMalloc {
     /// - the memory is acquired using the same allocator and the pointer points to the start position.
     /// - Other constrains are the same as the rust standard library.
     ///
-    /// The program may be forced to abort if the constrains are not full-filled.
+    /// The program may be forced to abort if the constrains aren't full-filled.
     #[inline(always)]
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         if layout.size() != 0 {
@@ -504,13 +489,13 @@ unsafe impl GlobalAlloc for SnMalloc {
     /// Re-allocate the memory at the given address with the given alignment and size.
     /// On success, it returns a pointer pointing to the required memory address.
     /// The memory content within the `new_size` will remains the same as previous.
-    /// On failure, it returns a null pointer. In this situation, the previous memory is not returned to the allocator.
+    /// On failure, it returns a null pointer. In this situation, the previous memory isn't returned to the allocator.
     /// The client must assure the following things:
     /// - the memory is acquired using the same allocator and the pointer points to the start position
     /// - `alignment` fulfills all the requirements as `rust_alloc`
     /// - Other constrains are the same as the rust standard library.
     ///
-    /// The program may be forced to abort if the constrains are not full-filled.
+    /// The program may be forced to abort if the constrains aren't full-filled.
     #[inline(always)]
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         match new_size {
@@ -535,20 +520,16 @@ mod tests {
         unsafe {
             let layout = Layout::from_size_align(8, 8).unwrap();
             
-            // Test regular allocation
             let ptr = alloc.alloc(layout);
             alloc.dealloc(ptr, layout);
 
-            // Test zeroed allocation
             let ptr = alloc.alloc_zeroed(layout);
             alloc.dealloc(ptr, layout);
 
-            // Test reallocation
             let ptr = alloc.alloc(layout);
             let ptr = alloc.realloc(ptr, layout, 16);
             alloc.dealloc(ptr, layout);
 
-            // Test large allocation
             let large_layout = Layout::from_size_align(1 << 20, 32).unwrap();
             let ptr = alloc.alloc(large_layout);
             alloc.dealloc(ptr, large_layout);

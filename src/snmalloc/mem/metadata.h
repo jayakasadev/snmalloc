@@ -651,8 +651,7 @@ namespace snmalloc
       FrontendSlabMetadata* meta,
       freelist::Iter<>& fast_free_list,
       LocalEntropy& entropy,
-      smallsizeclass_t sizeclass,
-      uint16_t& refill_count)
+      smallsizeclass_t sizeclass)
     {
       auto& key = freelist::Object::key_root;
 
@@ -673,13 +672,6 @@ namespace snmalloc
       // Takes how many deallocations were not grabbed on this call
       // This will be zero if there is no randomisation.
       auto sleeping = meta->set_sleeping(sizeclass, remaining);
-
-      // Report the refill count for the batched `fast_path_allocs`
-      // pre-credit. Computed as `slab_object_count - remaining`; exact
-      // for freshly-built slabs and an upper bound (bounded by slab
-      // object count) for recycled slabs from the per-sizeclass stash.
-      refill_count = static_cast<uint16_t>(
-        sizeclass_to_slab_object_count(sizeclass) - remaining);
 
       return {p, !sleeping};
     }

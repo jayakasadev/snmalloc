@@ -1,26 +1,3 @@
-//! SNMALLOC_STATS=ON acceptance bench.
-//!
-//! Goal of this bench: quantify the latency overhead added by the
-//! `stats` Cargo feature on the hot allocation path.  Target is
-//! `ratio_stats_on / ratio_stats_off <= 1.02` on the criterion
-//! groups (`small_allocs`, `medium_allocs`, `mixed`).
-//!
-//! Unlike `profile_bench.rs` (which routes through `std::alloc` and
-//! therefore lands on the host's libc allocator), this bench installs
-//! `SnMalloc` as the
-//! `#[global_allocator]` so each iteration actually exercises the
-//! `sn_rust_alloc` / `sn_rust_dealloc` FFI thunks, which is where
-//! the SNMALLOC_STATS counter sites live.  Without that the bench
-//! would measure libc and produce a ratio of ~1.0 regardless of
-//! whether the stats feature was on.
-//!
-//! Variants
-//! --------
-//!
-//! Cargo features are *compile-time* gates -- a single bench binary
-//! cannot toggle SNMALLOC_STATS at runtime.  The off/on comparison
-//! is therefore done across two invocations of `cargo bench`:
-//!
 //! ```text
 //! # Baseline -- SNMALLOC_STATS compiled out
 //! cargo bench --bench stats_bench
@@ -28,22 +5,6 @@
 //! # Stats on -- SNMALLOC_STATS=ON in the C++ build
 //! cargo bench --features stats --bench stats_bench
 //! ```
-//!
-//! The criterion baseline machinery (`--save-baseline` /
-//! `--baseline`) is the recommended way to compare the two runs.
-//!
-//! Bench groups
-//! ------------
-//!
-//! - `small_allocs`    -- 32-byte allocations, tight loop.
-//! - `medium_allocs`   -- 4-KiB allocations, tight loop.
-//! - `mixed`           -- LCG-driven sizes in `[16, 16384)`.
-//!
-//! Each iteration of a single criterion sample allocates a batch of
-//! `BATCH` blocks via the global allocator and immediately frees
-//! them in the same order.  Batch size, warm-up, measure-time, and
-//! sample-count mirror `profile_bench.rs` so the two suites can be
-//! compared cell-for-cell.
 
 use std::alloc::{alloc, dealloc, Layout};
 use std::time::Duration;
@@ -52,26 +13,12 @@ use criterion::{black_box, criterion_group, BenchmarkId, Criterion, Throughput};
 
 use snmalloc_rs::SnMalloc;
 
-/// Install snmalloc as the process-wide allocator so the bench's
-/// `std::alloc::{alloc, dealloc}` calls land in the
-/// `sn_rust_alloc` / `sn_rust_dealloc` FFI thunks where the
-/// SNMALLOC_STATS counter sites live.  Without this the bench
-/// would measure libc malloc and the stats feature would have no
-/// observable effect.
 #[global_allocator]
 static GLOBAL: SnMalloc = SnMalloc;
 
-/// Batch size used by every bench iteration.  Chosen so that a single
-/// criterion sample takes ~microseconds rather than nanoseconds --
-/// criterion's clock resolution is otherwise the dominant noise term.
 const BATCH: usize = 64;
 
-/// Pseudo-random sizes for the `mixed` group.  Generated once,
-/// re-used across iterations to keep the bench deterministic.
 fn mixed_sizes() -> Vec<usize> {
-    // A simple LCG -- we don't want to pull in `rand` for the bench.
-    // Seed and parameters are arbitrary; the only requirement is that
-    // we hit a spread of small / medium / large size classes.
     let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
     (0..BATCH)
         .map(|_| {
@@ -81,15 +28,6 @@ fn mixed_sizes() -> Vec<usize> {
         .collect()
 }
 
-/// Tag used in the criterion group label.  Three-way variant:
-/// `stats-off` (no stats compiled), `stats-basic` (BASIC tier
-/// only -- cheap frontend + backend counters, target <= 2%
-/// overhead), and `stats-full` (BASIC + per-size-class histogram +
-/// lifetime histogram, target <= 20% overhead).  A single bench
-/// binary compiles to exactly one of the three variants -- the
-/// Cargo features pick which -- and each lands in a distinct
-/// `target/criterion/<group>/<variant>/...` sub-directory so the
-/// three runs do not overwrite each other.
 fn variant_label() -> &'static str {
     if cfg!(feature = "stats-full") {
         "stats-full"
@@ -100,13 +38,6 @@ fn variant_label() -> &'static str {
     }
 }
 
-/// One iteration: allocate `BATCH` blocks of `size` bytes via the
-/// global allocator (snmalloc, installed via `#[global_allocator]`
-/// above) and free them in the same order.  Each call lands in
-/// `sn_rust_alloc` / `sn_rust_dealloc` -- the FFI thunks that carry
-/// the SNMALLOC_STATS counter sites -- so the bench is sensitive to
-/// the stats feature in a way `profile_bench.rs` (which intentionally
-/// stays on libc) is not.
 #[inline(always)]
 fn alloc_batch(size: usize) {
     let layout = Layout::from_size_align(size, 8).expect("valid layout");
@@ -123,8 +54,6 @@ fn alloc_batch(size: usize) {
     }
 }
 
-/// Same as `alloc_batch` but with a per-block size drawn from
-/// `sizes`.  We assume `sizes.len() == BATCH`.
 #[inline(always)]
 fn alloc_batch_mixed(sizes: &[usize]) {
     let mut ptrs: [*mut u8; BATCH] = [core::ptr::null_mut(); BATCH];
@@ -182,10 +111,6 @@ fn bench_mixed(c: &mut Criterion) {
     group.finish();
 }
 
-/// Print a brief report after all groups run.  The full per-group
-/// numbers come from criterion's saved JSON; this stderr line is
-/// what the parent agent and the CI summariser scrape to find the
-/// pointer to the raw data.
 fn print_report() {
     eprintln!();
     eprintln!("==== stats_bench summary ({}) ====", variant_label());
@@ -200,15 +125,8 @@ fn print_report() {
 
 fn configure() -> Criterion {
     Criterion::default()
-        // Keep each bench under ~10s wall-clock.  3s warm-up + 5s
-        // measure + reporting overhead lands around 8-9s per group --
-        // comfortably inside the budget.  Matches profile_bench.rs so
-        // the two suites are directly comparable.
         .warm_up_time(Duration::from_secs(3))
         .measurement_time(Duration::from_secs(5))
-        // 50 samples is criterion's default and is more than enough
-        // for relative comparisons; bumping it up doesn't shrink the
-        // confidence interval enough to justify the extra wall time.
         .sample_size(50)
 }
 
@@ -218,10 +136,6 @@ criterion_group! {
     targets = bench_small, bench_medium, bench_mixed
 }
 
-// Hand-rolled `main` instead of `criterion_main!` so we can append a
-// summary line after the benches finish.  Mirrors what the macro
-// expansion would do: configure criterion from CLI args, run the
-// generated group runner, then emit the final summary.
 fn main() {
     stats_benches();
     Criterion::default().configure_from_args().final_summary();

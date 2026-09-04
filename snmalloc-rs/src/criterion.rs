@@ -1,53 +1,17 @@
 //! Criterion bench-profiling helper.
 //!
 //! Glue between a `criterion::Bencher` measurement loop and a
-//! [`crate::streaming::ProfilingSession`].  Lets a bench author capture a
+//! [`crate::streaming::ProfilingSession`]. Lets a bench author capture a
 //! streamed heap profile that covers exactly the iterations criterion
-//! timed -- no manual session start/stop around `bencher.iter` and no
+//! timed — no manual session start/stop around `bencher.iter` and no
 //! drift between the measured window and the sampled window.
 //!
 //! Gated on `feature = "profiling"` **and**
-//! `feature = "criterion-integration"`.  Both are off by default so a
-//! plain `cargo build -p snmalloc-rs` does not pull in criterion or
+//! `feature = "criterion-integration"`. Both are off by default so a
+//! plain `cargo build -p snmalloc-rs` doesn't pull in criterion or
 //! flate2; turning the integration on requires opting into the
 //! underlying profiler as well, since the helper has no useful behaviour
 //! without it.
-//!
-//! Why a session per bench function (not per iteration)
-//! ----------------------------------------------------
-//!
-//! [`ProfilingSession::start`] / [`ProfilingSession::drop`] each register
-//! and tear down a process-wide trampoline plus a mutex-guarded handler
-//! slot; that work amortises poorly across short iterations.  This
-//! helper opens the session **once** for the whole `bencher.iter` call,
-//! so the start/stop cost is paid a single time per criterion bench
-//! function -- not per sample, and not per iteration.  The trade-off is
-//! that the profile aggregates every sample taken across all iterations
-//! of the measurement loop; that is the right granularity for a "what
-//! does this benchmark allocate?" question and is what `cargo bench`
-//! consumers typically want.
-//!
-//! Streaming startup/shutdown cost can still dominate sub-microsecond
-//! benches.  If your bench's inner body completes in tens of
-//! nanoseconds, prefer running the helper at a coarser granularity
-//! (e.g. wrap a `bench_function` whose body itself loops, not a tight
-//! per-iteration body) so the per-session fixed cost is amortised
-//! against the work you actually want to attribute.
-//!
-//! Per-thread event buffer sizing
-//! ------------------------------
-//!
-//! Streaming dispatches each sample through a process-global trampoline.
-//! The default Poisson sampling interval (524 288 bytes, ~512 KiB) is
-//! deliberately conservative so the trampoline rarely fires on the hot
-//! path; bench bodies that allocate aggressively can still saturate the
-//! handler if the rate is cranked up.  Tune
-//! [`crate::SnMalloc::set_sampling_rate`] before calling this helper
-//! (typical values: `65_536` for a high-resolution one-off, `524_288`
-//! for production-shaped overhead).  See
-//! [`crate::SnMalloc::set_max_local_cache`] for the per-thread cache cap
-//! that also affects how many samples per second the trampoline can
-//! observe.
 //!
 //! # Example
 //!
@@ -94,7 +58,7 @@
 //! ```
 //!
 //! For `iter_batched` specifically, prefer
-//! [`bench_with_profile_batched`] -- it forwards setup / routine / batch
+//! [`bench_with_profile_batched`] — it forwards setup / routine / batch
 //! size through to criterion while still opening one session per bench
 //! function.
 
@@ -125,14 +89,14 @@ use crate::streaming::ProfilingSession;
 /// finishes; the parent directory must already exist (criterion usually
 /// has the `target/criterion/...` tree by the time the harness invokes
 /// the bench, but creating an extra subdirectory is the caller's
-/// responsibility).  Errors writing the file are logged to stderr and
-/// then swallowed -- a bench harness has no clean way to surface them
-/// and we do not want a stat write failure to fail the run.
+/// responsibility). Errors writing the file are logged to stderr and
+/// then swallowed — a bench harness has no clean way to surface them
+/// and we don't want a stat write failure to fail the run.
 ///
 /// If a [`ProfilingSession`] cannot be started (e.g. because another
 /// session is already active in the process, or the underlying C++ side
 /// was built without `SNMALLOC_PROFILE`) the bench still runs; only the
-/// profile output is skipped.  This keeps the helper safe to drop into
+/// profile output is skipped. This keeps the helper safe to drop into
 /// existing benches that the user might run with the `profiling` feature
 /// turned off at the C level.
 pub fn bench_with_profile<F, R>(bencher: &mut Bencher<'_>, session_path: &Path, mut body: F)
@@ -143,9 +107,6 @@ where
     let collector_for_handler = Arc::clone(&collector.inner);
 
     let session = ProfilingSession::start(move |sample| {
-        // Convert the borrowed StreamSample into an owned BtSample so we
-        // can stash it past the callback.  The frame array is the only
-        // borrowed field; the rest are by-value.
         let stack: std::vec::Vec<*const u8> = sample
             .stack()
             .iter()
@@ -163,13 +124,8 @@ where
         }
     });
 
-    // Run the measurement loop regardless of whether the session
-    // started; we still want the bench numbers.
     bencher.iter(&mut body);
 
-    // Tear the session down before consuming the collected samples;
-    // this also flushes any in-flight callbacks (Drop waits for the
-    // handler-slot mutex).
     drop(session);
 
     write_collected(&collector, session_path);
@@ -178,7 +134,7 @@ where
 /// `iter_batched` variant of [`bench_with_profile`].
 ///
 /// Forwards `setup`, `routine`, and `batch_size` to
-/// [`Bencher::iter_batched`].  The wrapping session is opened once
+/// [`Bencher::iter_batched`]. The wrapping session is opened once
 /// before the iter_batched call and dropped after, exactly as in
 /// [`bench_with_profile`]; only the inner loop shape changes.
 ///
@@ -223,7 +179,7 @@ pub fn bench_with_profile_batched<I, O, S, R>(
     write_collected(&collector, session_path);
 }
 
-/// Shared accumulator for streamed samples.  The streaming handler
+/// Shared accumulator for streamed samples. The streaming handler
 /// closure must be `Fn + Send + Sync + 'static`, so the collector is
 /// behind an `Arc<Mutex<...>>` rather than borrowed from the stack.
 struct SampleCollector {
@@ -238,8 +194,8 @@ impl SampleCollector {
     }
 
     /// Take ownership of the accumulated samples, leaving the
-    /// underlying buffer empty.  Returns an empty `Vec` if the mutex is
-    /// poisoned (a previously-panicking handler -- treat as no data
+    /// underlying buffer empty. Returns an empty `Vec` if the mutex is
+    /// poisoned (a previously-panicking handler — treat as no data
     /// rather than re-panic from a bench harness).
     fn take(&self) -> std::vec::Vec<BtSample> {
         match self.inner.lock() {
@@ -250,7 +206,7 @@ impl SampleCollector {
 }
 
 /// Serialise the collected samples to `session_path` as a folded-stack
-/// flamegraph.  Errors are reported to stderr; the helper is total --
+/// flamegraph. Errors are reported to stderr; the helper is total --
 /// it never panics on I/O failure because a bench harness has no
 /// meaningful way to surface the error to the user.
 fn write_collected(collector: &SampleCollector, session_path: &Path) {

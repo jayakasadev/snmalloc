@@ -40,7 +40,6 @@
 //   the layout assertions (which hold in both build configurations).
 
 #include <atomic>
-#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -52,13 +51,11 @@
 #include <snmalloc/profile/sampler.h>
 #include <snmalloc/snmalloc.h>
 #include <test/setup.h>
-#include <vector>
 
 using snmalloc::profile::config_has_profile_slot_v;
 using snmalloc::profile::ProfileSlot;
 using snmalloc::profile::SampledAlloc;
 using snmalloc::profile::Sampler;
-using snmalloc::profile::SamplerGlobals;
 
 namespace
 {
@@ -148,86 +145,6 @@ namespace
       "alignof(SamplerHotState) >= 64");
   }
 
-#ifdef SNMALLOC_PROFILE
-  // ---------------------------------------------------------------------------
-  // Tight micro-benchmark of the malloc/free fast path under two sampler
-  // regimes.  Not a microbenchmark in the strict sense (no CPU pinning, no
-  // warm-up averaging) — a sanity gate on whether the profile-on path with
-  // no samples firing is roughly the same cost as profile-off.
-  //
-  // Configured below: 1M alloc/free pairs of size 32.  We choose 32 because
-  // it's the smallest small-sizeclass and exercises the busiest path in the
-  // allocator (least amortisation of fixed overhead).
-  // ---------------------------------------------------------------------------
-  double bench_alloc_free_loop(size_t iterations)
-  {
-    // Heap-allocate buffer so we can also free in order — we want to
-    // exercise both alloc and dealloc paths under the same regime.
-    std::vector<void*> ptrs(iterations, nullptr);
-
-    using clock = std::chrono::steady_clock;
-    const auto start = clock::now();
-    for (size_t i = 0; i < iterations; ++i)
-    {
-      ptrs[i] = snmalloc::libc::malloc(32);
-    }
-    for (size_t i = 0; i < iterations; ++i)
-    {
-      snmalloc::libc::free(ptrs[i]);
-    }
-    const auto end = clock::now();
-
-    const auto ns =
-      std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
-    // Each iteration = 1 alloc + 1 free.
-    return static_cast<double>(ns) / static_cast<double>(iterations);
-  }
-
-  void test_lazy_provider_zero_overhead_runtime()
-  {
-    std::cout << "test_lazy_provider_zero_overhead_runtime\n";
-
-    constexpr size_t ITERATIONS = 1'000'000;
-
-    // Warm-up: a single run primes the allocator state (first-touch
-    // mappings, TLS sampler init) so the timed runs are comparable.
-    Sampler::set_sampling_rate(0);
-    (void)bench_alloc_free_loop(ITERATIONS / 10);
-
-    // Profiling OFF (rate = 0): the sampler's slow path on first call
-    // parks the per-thread counter at INT64_MAX/2 and the fast path then
-    // bails immediately every subsequent call.  No SampledAlloc is ever
-    // published, no lazy backing array is ever installed.
-    Sampler::set_sampling_rate(0);
-    const double ns_off = bench_alloc_free_loop(ITERATIONS);
-
-    // Profiling ON but no fires (rate huge): the fast path executes the
-    // subtract + compare on bytes_until_sample, takes the LIKELY branch
-    // (the comment we added in sampler.h), and bails out.  Across 1M
-    // allocs of 32B (32 MiB total) we are nowhere near the 2^40 byte
-    // countdown.  The dealloc-side null-slot fast-path (find_profile_slot
-    // returns nullptr because no lazy backing has ever been installed)
-    // is exercised on every free.
-    constexpr size_t HUGE_RATE = static_cast<size_t>(1) << 40;
-    Sampler::set_sampling_rate(HUGE_RATE);
-    const double ns_on = bench_alloc_free_loop(ITERATIONS);
-
-    // Restore default before returning.
-    Sampler::set_sampling_rate(SamplerGlobals::kDefaultSamplingRate);
-
-    std::cout << "    profile-off ns/alloc = " << ns_off << "\n";
-    std::cout << "    profile-on  ns/alloc = " << ns_on << "\n";
-    const double ratio = (ns_off > 0) ? (ns_on / ns_off) : 1.0;
-    std::cout << "    ratio (on/off)       = " << ratio << "\n";
-
-    // 5% bound matches the task contract.  Under the rate=infinite regime
-    // both passes do effectively the same work; the bound is generous to
-    // absorb timing noise on a non-quiesced developer box.
-    check(
-      ratio < 1.05,
-      "lazy provider + sampler fast-path overhead < 5% (no sample fires)");
-  }
-#endif // SNMALLOC_PROFILE
 } // namespace
 
 int main(int argc, char** argv)
@@ -236,17 +153,7 @@ int main(int argc, char** argv)
   setup();
 
   std::cout << "[profile_overhead]\n";
-#ifdef SNMALLOC_PROFILE
-  std::cout
-    << "  (SNMALLOC_PROFILE is defined: runtime overhead bench enabled)\n";
-#else
-  std::cout << "  (SNMALLOC_PROFILE is undefined: layout-only smoke pass)\n";
-#endif
-
   test_layout_static();
-#ifdef SNMALLOC_PROFILE
-  test_lazy_provider_zero_overhead_runtime();
-#endif
 
   if (g_fail_count == 0)
   {

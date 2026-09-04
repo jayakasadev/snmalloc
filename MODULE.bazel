@@ -10,12 +10,10 @@ bazel_dep(name = "googletest", version = "1.17.0.bcr.2", dev_dependency = True)
 # -----------------------------------------------------------------------------
 # Rust support (snmalloc-rs / snmalloc-sys).
 #
-# rules_rust gives us `rust_library` / `rust_test`. The snmalloc-sys crate's
-# hand-written `extern "C"` decls in `snmalloc-rs/snmalloc-sys/src/lib.rs`
-# are consumed verbatim; the C archive comes from the root `BUILD.bazel`
-# Bazel-native `cc_library` shim targets. No bindgen step is involved — the
-# FFI surface is small and stable, and skipping bindgen removes the libclang /
-# LLVM source-tree transitive dependency.
+# rules_rust provides `rust_library` and `rust_test`. The `extern "C"` decls in
+# `snmalloc-rs/snmalloc-sys/src/lib.rs` are hand-written and used as-is; the C
+# archive comes from the `cc_library` shim targets in the root `BUILD.bazel`.
+# There is no bindgen step, so no libclang or LLVM dependency.
 # -----------------------------------------------------------------------------
 bazel_dep(name = "rules_rust", version = "0.71.3")
 
@@ -33,38 +31,27 @@ rust.toolchain(
 )
 use_repo(rust, "rust_toolchains")
 
-# crate_universe entries for snmalloc-rs optional dependencies. Currently:
-#   * flate2    -- pulled by the `profiling` Cargo feature via `dep:flate2`
-#                  for `HeapProfile::write_pprof_gz`.
-#   * backtrace -- pulled by the `symbolicate` Cargo feature via
-#                  `dep:backtrace` to resolve raw frame addresses captured
-#                  by the profiler into function/file/line at dump time.
-#                  Required for the `:snmalloc_rs_profiling_symbolicated`
-#                  target.
+# crate_universe entries for snmalloc-rs optional dependencies:
+#   * flate2    -- Cargo feature `profiling`, for
+#                  `HeapProfile::write_pprof_gz`.
+#   * backtrace -- Cargo feature `symbolicate`, to resolve frame addresses
+#                  into function/file/line. Needed by the
+#                  `:snmalloc_rs_profiling_symbolicated` target.
 #
-# dev_dependency = True: this crate_universe extension is for snmalloc's own
-# dev/CI loop (tests under snmalloc-rs/BUILD.bazel) only. bzlmod skips
-# dev_dependency extensions entirely when this module is a non-root
-# dependency, so a downstream consumer's own `bazel mod deps`/lockfile
-# resolution never evaluates `crate.from_specs()` here and never needs a
-# lockfile for it — the actual fix for rules_rust >=0.71.1's "is in a
-# non-root module but has no lockfile" requirement. The cost: downstream
-# consumers cannot resolve `@crates`/`@snmalloc_crates` and therefore cannot
-# build `:snmalloc_rs_profiling` / `:snmalloc_rs_profiling_symbolicated`
-# directly (`No repository visible as '@crates' from repository
-# '@@snmalloc+'`) -- use `:snmalloc_rs_profile_compat` instead (see
-# snmalloc-rs/BUILD.bazel), which gets the SNMALLOC_PROFILE=ON C archive
-# without the flate2/backtrace Rust-side deps.
+# `dev_dependency = True` scopes this extension to snmalloc's own tests and CI.
+# bzlmod skips dev_dependency extensions when snmalloc is not the root module,
+# so downstream consumers never evaluate `crate.from_specs()` and never need a
+# lockfile for it (required by rules_rust >= 0.71.1).
 #
-# The materialised repo is still named `snmalloc_crates` (not the default
-# `crates`) to avoid colliding with downstream consumers' own `crate_universe`
-# usage: default-named (`crates`) non-dev declarations from multiple modules
-# merge into one global crate universe, and bzlmod refuses with `Defined two
-# crate universes with the same name in different MODULE.bazel files
-# (crates)`. `use_repo(crate, crates = "snmalloc_crates")` aliases the
-# renamed repo back to `@crates` inside THIS module's own namespace only, so
-# `snmalloc-rs/BUILD.bazel`'s `@crates//:flate2` references keep working when
-# snmalloc itself is the root module (its own tests/CI).
+# The cost: downstream consumers cannot see `@crates`, so they cannot build
+# `:snmalloc_rs_profiling` or `:snmalloc_rs_profiling_symbolicated` directly.
+# They should use `:snmalloc_rs_profile_compat` (see snmalloc-rs/BUILD.bazel),
+# which uses the SNMALLOC_PROFILE=ON C archive without the Rust-side deps.
+#
+# The repo is named `snmalloc_crates` rather than the default `crates` because
+# bzlmod refuses two crate universes with the same name across modules. The
+# `use_repo` call below aliases it back to `@crates` inside this module only,
+# so `@crates//:flate2` in snmalloc-rs/BUILD.bazel keeps working.
 crate = use_extension(
     "@rules_rust//crate_universe:extensions.bzl",
     "crate",

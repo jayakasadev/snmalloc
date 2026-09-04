@@ -1,51 +1,11 @@
 #define SNMALLOC_NAME_MANGLE(a) sn_##a
 
-// ---------------------------------------------------------------------------
-// Profile-enabled Config wiring.
-//
-// When SNMALLOC_PROFILE is defined, we must replace the default
-// `snmalloc::Config` (which uses NoClientMetaDataProvider) with a profile-
-// enabled Config whose ClientMeta is
-// `LazyArrayClientMetaDataProvider<std::atomic<SampledAlloc*>>`.  Without
-// this, `config_has_profile_slot_v<Config>` is false and the alloc/dealloc
-// hooks in `snmalloc/profile/record.h` compile to no-ops -- so even with
-// `SNMALLOC_PROFILE=ON` no samples would ever be recorded.
-//
-// The pattern is the same one used by the C++ profile tests
-// (e.g. src/test/func/profile_e2e/profile_e2e.cc and
-// src/test/func/profile_integration/profile_integration.cc):
-//
-//   1. Predeclare `snmalloc::Config` as the profile-enabled type.
-//   2. `#define SNMALLOC_PROVIDE_OWN_CONFIG` to suppress the default
-//      typedef in `snmalloc.h`.
-//   3. Pull in `snmalloc.h` (and, on the libc-API path, `malloc.cc` which
-//      transitively includes `snmalloc.h` via `override.h`).
-//
-// When SNMALLOC_PROFILE is undefined this branch is skipped entirely: the
-// default Config is used and the FFI hooks below collapse to the no-op
-// stubs in the `#else` arm.
-// ---------------------------------------------------------------------------
+#include "rust_config.h"
+
 #ifdef SNMALLOC_PROFILE
-#  include <atomic>
-#  include <snmalloc/backend/globalconfig.h>
 #  include <snmalloc/profile/addr_lookup.h>
 #  include <snmalloc/profile/profile.h>
 #  include <snmalloc/profile/record.h>
-#  include <snmalloc/snmalloc_core.h>
-
-namespace snmalloc
-{
-  // Profile-enabled Config: stores `std::atomic<SampledAlloc*>` per
-  // allocation via the lazy provider.  This flips
-  // `config_has_profile_slot_v<Config>` to true, making the alloc and
-  // dealloc hooks do real work and routing live samples into the
-  // `SamplerGlobals::list()` consumed by the `sn_rust_profile_*` exports
-  // below.
-  using Config = snmalloc::StandardConfigClientMeta<
-    LazyArrayClientMetaDataProvider<std::atomic<profile::SampledAlloc*>>>;
-} // namespace snmalloc
-
-#  define SNMALLOC_PROVIDE_OWN_CONFIG
 #endif
 
 // The libc API provided by malloc.cc will always be mangled per above.
@@ -95,12 +55,10 @@ extern "C" SNMALLOC_EXPORT void* SNMALLOC_NAME_MANGLE(rust_realloc)(
     size_to_sizeclass_full(aligned_new_size).raw())
   {
 #ifdef SNMALLOC_PROFILE
-    // In-place realloc fast path.  Same intent as the hook in
-    // src/snmalloc/global/libc.h's realloc -- broadcast a Resize event for any
-    // allocation that was originally sampled, and update the persisted slot's
-    // sizes in place.  Out-of-place realloc (the slow path below) does not need
-    // a hook: the alloc()/dealloc() calls already fire the right events for the
-    // new and old pointers respectively.
+    // The allocation is staying put, so if it was sampled its recorded sizes
+    // need updating and a Resize event broadcasting.  The out-of-place path
+    // below needs no hook: its `alloc` and `dealloc` calls already report the
+    // new and old pointers.
     snmalloc::profile::record_realloc<snmalloc::Config>(
       ptr, new_size, aligned_new_size);
 #endif
@@ -129,20 +87,13 @@ SNMALLOC_NAME_MANGLE(rust_usable_size)(const void* ptr)
 }
 
 // ---------------------------------------------------------------------------
-// Heap profiling C ABI surface.
+// Heap profiling C ABI.
 //
-// These symbols are always present so the Rust FFI is linkable regardless of
-// the C++ build's SNMALLOC_PROFILE setting.  When SNMALLOC_PROFILE is OFF,
-// every function except `sn_rust_profile_supported` is a stub: it returns 0
-// (or false / nullptr) and has no side effects.  The Rust crate may still
-// expose the symbols via its own `profiling` feature gate; the two flags are
-// independent so a `profiling`-enabled crate can link a non-profiling C++
-// build and simply observe `supported() == false`.
-//
-// When SNMALLOC_PROFILE is ON, the bodies delegate to the existing profile
-// machinery: snmalloc::profile::Sampler for the sampling-rate controls and
-// snmalloc::profile::SamplerGlobals::list() for snapshots.  No new C++
-// machinery is introduced here.
+// Every symbol here exists in every build, so the Rust FFI links either way.
+// Without SNMALLOC_PROFILE they are all stubs returning zero, false or null,
+// except `sn_rust_profile_supported`, which returns false so callers can
+// detect the situation.  The Rust crate's own `profiling` feature is
+// independent of the C++ flag.
 // ---------------------------------------------------------------------------
 
 #ifdef SNMALLOC_PROFILE
@@ -150,18 +101,14 @@ SNMALLOC_NAME_MANGLE(rust_usable_size)(const void* ptr)
 namespace
 {
   /**
-   * Heap-allocated snapshot returned to callers as an opaque handle.
+   * A snapshot, handed to callers as an opaque handle and released by
+   * `sn_rust_profile_snapshot_end`.
    *
-   * We snapshot the SampledList into a contiguous array of plain-old-data
-   * records so the caller can iterate at its leisure without holding any
-   * reference into the in-process profile state.  The list itself is
-   * lock-free and tolerates concurrent push/remove during the walk; we
-   * copy out everything we need under the SampledList::snapshot callback.
+   * Samples are copied into a flat array of PODs so the caller can iterate
+   * without holding any reference into live profile state.
    *
-   * Backing storage uses malloc/free directly (the libc allocator that
-   * snmalloc itself overrides when used as the global allocator).  This is
-   * fine: snapshots are out-of-band, off the alloc hot path, and the
-   * Sampler's ReentrancyGuard is not held while we are copying out.
+   * Backing storage comes from `malloc` / `free`.  That is safe here because
+   * snapshots are taken off the allocation path, with no sampler guard held.
    */
   struct RustProfileSnapshot
   {
@@ -187,7 +134,7 @@ extern "C" SNMALLOC_EXPORT size_t sn_rust_profile_get_sampling_rate(void)
 
 extern "C" SNMALLOC_EXPORT void* sn_rust_profile_snapshot_begin(void)
 {
-  // First pass: count live samples so we know how much to allocate.
+  // Count first so we know how much to allocate.
   size_t live = snmalloc::profile::SamplerGlobals::list().debug_count();
 
   auto* snap =
@@ -201,12 +148,10 @@ extern "C" SNMALLOC_EXPORT void* sn_rust_profile_snapshot_begin(void)
   if (live == 0)
     return snap;
 
-  // We may race against concurrent pushes that grow the list between
-  // the count above and the copy below.  Allocate a slight overshoot to
-  // absorb a small burst, then bound the actual copy by both the buffer
-  // capacity and the SampledList's live count at copy time.  Anything
-  // that arrives after the snapshot starts is simply not observed --
-  // that is the standard semantics for a heap-profiler snapshot.
+  // Other threads may add samples between the count above and the copy below,
+  // so over-allocate a little and bound the copy by the capacity.  Samples
+  // arriving after the snapshot starts may or may not be included, which is
+  // the usual contract for a heap profiler.
   const size_t cap = live + 16;
   snap->samples = static_cast<SnRustProfileRawSample*>(
     ::malloc(cap * sizeof(SnRustProfileRawSample)));
@@ -223,8 +168,10 @@ extern "C" SNMALLOC_EXPORT void* sn_rust_profile_snapshot_begin(void)
         return;
       SnRustProfileRawSample& out = snap->samples[idx];
       out.alloc_ptr = reinterpret_cast<void*>(node->alloc_addr);
-      out.requested_size = node->requested_size;
-      out.allocated_size = node->allocated_size;
+      out.requested_size =
+        node->requested_size.load(std::memory_order_relaxed);
+      out.allocated_size =
+        node->allocated_size.load(std::memory_order_relaxed);
       out.weight = static_cast<size_t>(node->weight);
       const size_t depth = node->stack_depth <= SNMALLOC_PROFILE_STACK_FRAMES ?
         node->stack_depth :
@@ -234,11 +181,8 @@ extern "C" SNMALLOC_EXPORT void* sn_rust_profile_snapshot_begin(void)
         out.stack[i] = reinterpret_cast<void*>(node->stack[i]);
       for (size_t i = depth; i < SNMALLOC_PROFILE_STACK_FRAMES; ++i)
         out.stack[i] = nullptr;
-      // Snapshot consumers always observe `Alloc`: the persisted slot
-      // is never tagged `Resize` (only the streaming broadcast carries
-      // a stack-local copy with that tag).  Pass through whatever the
-      // node stores -- which is `Alloc` by construction -- so the field
-      // is initialised rather than left uninitialised.
+      // Always `Alloc` here: the stored record is never tagged `Resize`, only
+      // the copy the streaming path broadcasts.
       out.kind = node->kind;
       ++idx;
     });
@@ -278,37 +222,26 @@ extern "C" SNMALLOC_EXPORT void sn_rust_profile_snapshot_end(void* handle)
 // ---------------------------------------------------------------------------
 // Streaming-mode FFI.
 //
-// We expose a single registered C callback that receives one event per
-// sampled allocation, mirroring tcmalloc's MallocExtension::SetSampleHandler.
-// Internally the broadcast primitive
-// (snmalloc::profile::AllocationSampleList) supports up to K=4 concurrent
-// subscribers, but the FFI surface is intentionally restricted to a single
-// process-wide handler: returning -1 on "already registered" keeps the
-// Rust-facing contract drama-free (no slot index to track) and matches the
-// tcmalloc precedent.  A user that needs multiple subscribers can register
-// at the C++ level directly.
+// One registered C callback receives an event per sampled allocation.  The
+// underlying `AllocationSampleList` supports several subscribers, but this FFI
+// allows only one at a time so callers have no slot index to track; a second
+// registration returns -1.  Register directly in C++ if you need more.
 //
-// The shim converts each in-flight `SampledAlloc` to the FFI-stable
-// `SnRustProfileRawSample` POD before invoking the user callback -- the
-// user never observes the C++ type.  The shim itself is `noexcept` and
-// performs no allocation, satisfying the AllocationSampleList handler
-// contract.
+// The shim below converts each `SampledAlloc` into the FFI-stable
+// `SnRustProfileRawSample`, so the C++ type never reaches the caller.  It must
+// stay `noexcept` and allocation-free, per the handler contract.
 // ---------------------------------------------------------------------------
 
 namespace
 {
-  /// Single registered user callback for streaming mode.  Stored as an
-  /// atomic so the broadcast thread always observes a coherent value.
-  /// Distinct from the AllocationSampleList slots: the FFI shim
-  /// `streaming_broadcast_shim` lives in one slot of the broadcast list,
-  /// and that shim in turn dispatches through this pointer.
+  /// The registered user callback.  Atomic because allocating threads read it
+  /// while another thread may be registering or unregistering.
   std::atomic<void (*)(const SnRustProfileRawSample*)> g_streaming_user_cb{
     nullptr};
 
   /**
-   * Bridge function registered with AllocationSampleList::global(); copies
-   * the live SampledAlloc into the FFI-stable POD and invokes the user
-   * callback.  Marked `noexcept` per the AllocationSampleCallback contract.
+   * Registered with `AllocationSampleList::global()`; converts the sample and
+   * calls the user callback.  Runs on the allocating thread.
    */
   void
   streaming_broadcast_shim(const snmalloc::profile::SampledAlloc& node) noexcept
@@ -317,13 +250,14 @@ namespace
     if (user_cb == nullptr)
       return;
 
-    // Stack-local sample -- no allocation on the hot path, matching the
-    // "no allocator re-entry" contract documented on
-    // AllocationSampleCallback.
+    // Kept on the stack: this must not allocate, or it would re-enter the
+    // allocator it is reporting on.
     SnRustProfileRawSample out{};
     out.alloc_ptr = reinterpret_cast<void*>(node.alloc_addr);
-    out.requested_size = node.requested_size;
-    out.allocated_size = node.allocated_size;
+    out.requested_size =
+      node.requested_size.load(std::memory_order_relaxed);
+    out.allocated_size =
+      node.allocated_size.load(std::memory_order_relaxed);
     out.weight = static_cast<size_t>(node.weight);
     const size_t depth = node.stack_depth <= SNMALLOC_PROFILE_STACK_FRAMES ?
       node.stack_depth :
@@ -333,10 +267,7 @@ namespace
       out.stack[i] = reinterpret_cast<void*>(node.stack[i]);
     for (size_t i = depth; i < SNMALLOC_PROFILE_STACK_FRAMES; ++i)
       out.stack[i] = nullptr;
-    // Pass the event kind through verbatim: `record_alloc` sets it to
-    // SampledAllocKind::Alloc, `record_realloc` builds a stack-local
-    // copy with SampledAllocKind::Resize before broadcasting.  The user
-    // callback observes whichever was set.
+    // `Alloc` from `record_alloc`, `Resize` from `record_realloc`.
     out.kind = node.kind;
 
     user_cb(&out);
@@ -349,9 +280,7 @@ sn_rust_profile_streaming_start(void (*cb)(const SnRustProfileRawSample*))
   if (cb == nullptr)
     return -1;
 
-  // Reject re-registration: a single user callback is allowed at a time
-  // through the FFI.  CAS from null -> cb; failure means a previous
-  // start() is still active.
+  // Claim the single callback slot.  Failure means one is already registered.
   void (*expected)(const SnRustProfileRawSample*) = nullptr;
   if (!g_streaming_user_cb.compare_exchange_strong(
         expected, cb, std::memory_order_acq_rel, std::memory_order_relaxed))
@@ -364,9 +293,8 @@ sn_rust_profile_streaming_start(void (*cb)(const SnRustProfileRawSample*))
       streaming_broadcast_shim);
   if (rc != snmalloc::profile::AllocationSampleList::kOk)
   {
-    // Couldn't register the shim (all slots full from C++-side
-    // subscribers).  Roll back the user-callback store so a subsequent
-    // start() can try again, then fail.
+    // The broadcast list had no free slot.  Release the callback slot again so
+    // a later start() can retry.
     g_streaming_user_cb.store(nullptr, std::memory_order_release);
     return -1;
   }
@@ -375,11 +303,9 @@ sn_rust_profile_streaming_start(void (*cb)(const SnRustProfileRawSample*))
 
 extern "C" SNMALLOC_EXPORT int sn_rust_profile_streaming_stop(void)
 {
-  // Unregister the shim first; from this point no further broadcasts
-  // will dispatch to the user callback.  Order matters here because
-  // record_alloc holds no mutex around the broadcast call -- an
-  // in-flight broadcast loaded the shim before we unregistered will
-  // still observe a non-null user_cb until we clear that next.
+  // Unregister the shim before clearing the callback pointer.  Broadcasts run
+  // without a lock, so a broadcast already in flight must still find a valid
+  // callback to call.
   const int rc =
     snmalloc::profile::AllocationSampleList::global().unregister_handler(
       streaming_broadcast_shim);
@@ -392,24 +318,8 @@ extern "C" SNMALLOC_EXPORT int sn_rust_profile_streaming_stop(void)
 }
 
 // ---------------------------------------------------------------------------
-// Address -> alloc-site reverse lookup.
-//
-// Given a heap address `addr` (e.g. one harvested from a Linux perf PMU
-// cycle/cache-miss sample), copy the frames of the originating sampled
-// allocation into `out_frames` and return the number of frames written.
-// The address may point anywhere inside the live allocation -- interior
-// pointers are accepted.
-//
-// Returns:
-//   -1   if no live sampled allocation contains `addr` (including the
-//        common "address belongs to a non-sampled allocation" case).
-//   -1   if `out_frames` is null and `max_frames > 0`, or if profiling
-//        is disabled at build time.
-//   >=0  number of frames written (innermost first), bounded by
-//        `max_frames` and by the C++-side `MaxStackFrames` cap.
-//
-// Pure read: never mutates allocator state.  Tolerates concurrent
-// alloc/free via the lock-free SampledList snapshot used internally.
+// Address -> alloc-site reverse lookup.  See `rust_profile.h` for the full
+// contract.
 // ---------------------------------------------------------------------------
 
 extern "C" SNMALLOC_EXPORT intptr_t sn_rust_profile_lookup_alloc_site(
@@ -432,10 +342,8 @@ extern "C" SNMALLOC_EXPORT intptr_t sn_rust_profile_lookup_alloc_site(
   if (out_allocated_size != nullptr)
     *out_allocated_size = f.allocated_size;
 
-  // Cap the copy by both the caller's buffer and our captured depth so
-  // a smaller buffer truncates rather than overflows.  The return value
-  // is the number actually written (i.e. usable by the caller); the
-  // caller can detect truncation by comparing against `max_frames`.
+  // Truncate to the caller's buffer rather than overflowing it; the caller
+  // detects truncation by seeing `max_frames` returned.
   const size_t to_copy = f.depth < max_frames ? f.depth : max_frames;
   for (size_t i = 0; i < to_copy; ++i)
     out_frames[i] = f.frames[i];
@@ -443,13 +351,7 @@ extern "C" SNMALLOC_EXPORT intptr_t sn_rust_profile_lookup_alloc_site(
 }
 
 // ---------------------------------------------------------------------------
-// Allocation-lifetime histogram.
-//
-// Read-side accessor for the `snmalloc::profile::LifetimeHistogram`
-// singleton populated on the dealloc path of every cleanly-freed
-// sampled allocation.  Mirrors the per-bucket counts into the caller's
-// buffer; truncates if `len` is shorter than `kLifetimeBuckets`.  Pure
-// read -- no allocator state is mutated; relaxed loads on each bucket.
+// Allocation-lifetime histogram.  See `rust_profile.h` for the full contract.
 // ---------------------------------------------------------------------------
 extern "C" SNMALLOC_EXPORT size_t
 sn_rust_profile_lifetime_histogram(uint64_t* out_buckets, size_t len)
@@ -467,7 +369,7 @@ sn_rust_profile_lifetime_histogram(uint64_t* out_buckets, size_t len)
 
 #else // !SNMALLOC_PROFILE
 
-// Stubs: keep the FFI surface linkable when profiling is compiled out.
+// Stubs, so the FFI stays linkable when profiling is compiled out.
 
 extern "C" SNMALLOC_EXPORT bool sn_rust_profile_supported(void)
 {
@@ -525,7 +427,6 @@ extern "C" SNMALLOC_EXPORT intptr_t sn_rust_profile_lookup_alloc_site(
 extern "C" SNMALLOC_EXPORT size_t
 sn_rust_profile_lifetime_histogram(uint64_t* /*out_buckets*/, size_t /*len*/)
 {
-  // No samples possible without SNMALLOC_PROFILE: return 0 written.
   return 0;
 }
 

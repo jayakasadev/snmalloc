@@ -1,25 +1,19 @@
 #pragma once
 
-// Allocator-side telemetry counters and their per-Allocator hook surface.
+// Telemetry counters owned by an `Allocator`, plus the hooks its hot paths
+// call to update them.
 //
-// All of the stats state and every counter mutation lives here rather than
-// in corealloc.h.  The allocator hot paths call the `AllocStats` member hooks
-// (`on_small_refill`, `on_local_dealloc`, ...) by name; when the stats build
-// flags are off those hooks are empty and `AllocStats` is an empty type, so
-// the calls inline away to nothing and the member adds no per-Allocator bytes
-// (it is declared `[[no_unique_address]]`).
+// Two build flags gate what exists here:
+//   SNMALLOC_STATS_BASIC  per-thread frontend counters.
+//   SNMALLOC_STATS_FULL   adds the per-size-class histogram; implies BASIC.
+// With both off, `AllocStats` is an empty struct with empty hooks.
 //
-// Two independent build tiers gate the cost:
-//   SNMALLOC_STATS_BASIC  cheap per-thread frontend cache counters.
-//   SNMALLOC_STATS_FULL   adds the per-size-class live/cumulative histogram.
-//                         FULL implies BASIC (enforced in CMakeLists.txt).
-//
-// Counters are mutated only on the owning thread, so they are plain
-// non-atomic `uint64_t` loads/stores on the hot path.  Cross-thread reads go
-// through `snmalloc_get_full_stats`, which walks the live allocator pool and
-// adds in the process-global aggregators below (those collect the counters of
-// allocators that have already been returned to the pool at thread teardown,
-// which no longer appear in the pool walk).
+// Only the thread owning the allocator writes these counters, so they are
+// plain non-atomic `uint64_t`.  Other threads read them through
+// `snmalloc_get_full_stats`, which walks the allocator pool and then adds the
+// process-global aggregators below.  Those globals hold the counters of
+// allocators already returned to the pool at thread exit, which the pool walk
+// no longer visits.
 
 #include "../ds/sizeclasstable.h"
 #include "../ds_core/defines.h"
@@ -34,90 +28,46 @@ namespace snmalloc
 {
 #ifdef SNMALLOC_STATS_BASIC
   /**
-   * Per-thread frontend cache counters, embedded in every `Allocator`.
+   * Per-thread frontend counters, embedded in every `Allocator`.
    *
-   * Aligned to its own cache line so the hot-path counter store never dirties
-   * a line shared with adjacent `Allocator` members (false sharing there cost
-   * an extra cache-line transition per allocation).
+   * Given its own cache line so counter writes do not false-share with
+   * neighbouring `Allocator` fields.
    */
   struct alignas(CACHELINE_SIZE) FrontendStats
   {
-    /**
-     * Combined alloc counter: the cumulative-alloc total (low 48 bits) and
-     * the slow-path call count (high 16 bits) packed into one 64-bit word, so
-     * the `small_refill` slow path credits both with a single store rather
-     * than two adjacent load-modify-stores.
-     *
-     * Decoded back into the public `fast_path_allocs` / `slow_path_allocs`
-     * fields at snapshot time in stats_export.cc, so the `FullAllocStats` ABI
-     * is unchanged.
-     *
-     * The two lanes occupy disjoint bit ranges, so a plain `+=` accumulates
-     * each independently as long as neither overflows its sub-field width.
-     * The 16-bit slow lane saturates at 65535 refills (~16M allocs for the
-     * smallest sizeclasses) -- effectively unbounded for any real workload,
-     * and well clear of the 48-bit total lane so the packed `+=` never carries
-     * from the low lane into the high one.
-     */
-    uint64_t packed_allocs{0};
+    /// Allocations credited at slab refill (fast + slow).
+    uint64_t total_allocs{0};
+    /// Slab-refill calls (one per `on_small_refill`).
+    uint64_t slow_path_allocs{0};
 
-    /// Bit position of the slow-call lane within `packed_allocs`.
-    static constexpr uint64_t PACKED_ALLOCS_SLOW_SHIFT = 48;
-    /// Mask covering the low (total-alloc) lane of `packed_allocs`.
-    static constexpr uint64_t PACKED_ALLOCS_TOTAL_MASK =
-      (uint64_t{1} << PACKED_ALLOCS_SLOW_SHIFT) - 1;
-    /// Pre-packed `+1` in the slow-call lane; added to `refill_count` at the
-    /// refill site so one 64-bit add updates both lanes.
-    static constexpr uint64_t PACKED_ALLOCS_SLOW_INC = uint64_t{1}
-      << PACKED_ALLOCS_SLOW_SHIFT;
-
-    /// Slow-path call count decoded from `packed_allocs`.
-    [[nodiscard]] uint64_t slow_path_allocs() const noexcept
-    {
-      return packed_allocs >> PACKED_ALLOCS_SLOW_SHIFT;
-    }
-
-    /// Cumulative-alloc total (fast + slow) decoded from `packed_allocs`.
-    [[nodiscard]] uint64_t total_allocs() const noexcept
-    {
-      return packed_allocs & PACKED_ALLOCS_TOTAL_MASK;
-    }
-
-    /// Fast-path alloc count, i.e. `total_allocs() - slow_path_allocs()`.
+    /// Fast-path alloc count, i.e. `total_allocs - slow_path_allocs`.
     [[nodiscard]] uint64_t fast_path_allocs() const noexcept
     {
-      return total_allocs() - slow_path_allocs();
+      return total_allocs - slow_path_allocs;
     }
 
     /**
-     * Deallocations whose pagemap entry pointed at this allocator (the "local"
-     * branch of `Allocator::dealloc`).
+     * Deallocations of objects this allocator owns.
      *
-     * Pre-credited at slab refill rather than bumped per-dealloc, mirroring
-     * the batched alloc counter: every object handed onto a thread's fast free
-     * list is assumed to be freed locally, so the credit fires at the same
-     * site as the `packed_allocs` refill credit.  Cross-thread frees instead
-     * bump `remote_deallocs`, so this counter over-credits by the
-     * cross-thread-freed portion; the drift is bounded by program behaviour
-     * and acceptable for an observability surface.
+     * Credited in advance at slab refill (one per object handed to the fast
+     * free list), not per dealloc.  It therefore over-counts by however many
+     * of those objects another thread ends up freeing; those frees bump
+     * `remote_deallocs` instead.
      */
     uint64_t fast_path_deallocs{0};
-    /// Deallocations whose pagemap entry pointed at a remote allocator; routed
-    /// through the remote dealloc cache.
+    /// Deallocations of objects owned by another allocator, routed through the
+    /// remote dealloc cache.
     uint64_t remote_deallocs{0};
     /// Number of times this thread drained its incoming message queue.
     uint64_t message_queue_drains{0};
     /// Cross-thread messages dequeued by this thread.
     uint64_t cross_thread_messages_received{0};
 
-    /// Add another snapshot's counters into this one.  Used by the snapshot
-    /// aggregator and by the thread-exit drain.
+    /// Add another block's counters into this one.
     void accumulate(const FrontendStats& other) noexcept
     {
-      // The high 16 bits (slow-call count) and low 48 bits (cumulative total)
-      // live in disjoint bit ranges, so a plain `+=` accumulates each lane
-      // independently provided neither overflows its sub-field width.
-      packed_allocs += other.packed_allocs;
+      total_allocs += other.total_allocs;
+      slow_path_allocs += other.slow_path_allocs;
       fast_path_deallocs += other.fast_path_deallocs;
       remote_deallocs += other.remote_deallocs;
       message_queue_drains += other.message_queue_drains;
@@ -126,17 +76,18 @@ namespace snmalloc
   };
 
   /**
-   * Process-global aggregator that collects a thread's `FrontendStats` at
+   * Process-global aggregator that a thread drains its `FrontendStats` into at
    * teardown.  Exited threads no longer appear in `AllocPool::iterate()`, so
-   * without this drain their counters would vanish from the snapshot.  The
-   * counters are `Atomic` so the producer-side `fetch_add` at teardown is safe
-   * against the consumer-side read in `snmalloc_get_full_stats`; relaxed
-   * ordering suffices because the snapshot does not participate in any
-   * happens-before chain with allocator state.
+   * without this their counters would vanish from the snapshot.
+   *
+   * Atomic because a thread may be draining while another thread is reading
+   * the snapshot.  Relaxed ordering is enough: these counters order nothing
+   * else.
    */
   struct FrontendStatsGlobal
   {
-    stl::Atomic<uint64_t> packed_allocs{0};
+    stl::Atomic<uint64_t> total_allocs{0};
+    stl::Atomic<uint64_t> slow_path_allocs{0};
     stl::Atomic<uint64_t> fast_path_deallocs{0};
     stl::Atomic<uint64_t> remote_deallocs{0};
     stl::Atomic<uint64_t> message_queue_drains{0};
@@ -144,7 +95,9 @@ namespace snmalloc
 
     void drain_from(const FrontendStats& s) noexcept
     {
-      packed_allocs.fetch_add(s.packed_allocs, stl::memory_order_relaxed);
+      total_allocs.fetch_add(s.total_allocs, stl::memory_order_relaxed);
+      slow_path_allocs.fetch_add(
+        s.slow_path_allocs, stl::memory_order_relaxed);
       fast_path_deallocs.fetch_add(
         s.fast_path_deallocs, stl::memory_order_relaxed);
       remote_deallocs.fetch_add(s.remote_deallocs, stl::memory_order_relaxed);
@@ -154,9 +107,11 @@ namespace snmalloc
         s.cross_thread_messages_received, stl::memory_order_relaxed);
     }
 
-    void snapshot_into(FrontendStats& out) const noexcept
+    void snapshot_into(FrontendStats& out) noexcept
     {
-      out.packed_allocs += packed_allocs.load(stl::memory_order_relaxed);
+      out.total_allocs += total_allocs.load(stl::memory_order_relaxed);
+      out.slow_path_allocs +=
+        slow_path_allocs.load(stl::memory_order_relaxed);
       out.fast_path_deallocs +=
         fast_path_deallocs.load(stl::memory_order_relaxed);
       out.remote_deallocs += remote_deallocs.load(stl::memory_order_relaxed);
@@ -176,43 +131,35 @@ namespace snmalloc
 
 #ifdef SNMALLOC_STATS_FULL
   /**
-   * Per-thread per-small-sizeclass histogram, embedded in every `Allocator`
+   * Per-thread histogram over small sizeclasses, embedded in every `Allocator`
    * alongside `FrontendStats`.  Arrays are indexed by `smallsizeclass_t` and
-   * mutated only on the owning thread.
+   * written only by the owning thread.
    *
-   * Byte / count deltas are tracked so cross-thread frees net out when summed
-   * across the pool: the freeing thread bumps `cumulative_dealloc[sc]` on its
-   * own block, while the owning thread's `live_*[sc]` decrement happens on the
-   * block that recorded the alloc (slab-local fast dealloc, or message-queue
-   * drain).
+   * A cross-thread free is split across two blocks: the freeing thread bumps
+   * its own `cumulative_dealloc[sc]`, and the owning thread applies the
+   * matching `live_count[sc]` decrement.  The two only balance once the whole
+   * pool is summed.
    *
-   * `cumulative_alloc[sc]` is not maintained on the hot path: it is derived at
-   * snapshot time from `live_count[sc] + cumulative_dealloc[sc]`, which holds
-   * because each alloc/dealloc pair conserves
-   * `cumulative_alloc - cumulative_dealloc = live_count` per class once summed
-   * across the pool.  The field is retained for output stability and left at
-   * zero by the producer paths.
-   *
-   * Aligned to its own cache line for the same false-sharing reason as
-   * `FrontendStats`.
+   * Given its own cache line for the same reason as `FrontendStats`.
    */
   struct alignas(CACHELINE_SIZE) SizeClassStats
   {
-    /// Live byte total per small sizeclass.  Not maintained on the hot path;
-    /// derived at snapshot time from `live_count[sc] * sizeclass_to_size(sc)`
-    /// (every object in a small sizeclass has the same size).  Retained for
-    /// output-layout stability; left at zero by the producer paths.
+    /// Live bytes per small sizeclass.  Producers leave this at zero;
+    /// stats_export.cc derives it from `live_count`.  Kept so the snapshot
+    /// layout does not change.
     uint64_t live_bytes[NUM_SMALL_SIZECLASSES] = {};
-    /// Live object count per small sizeclass on this thread.  The only
-    /// per-class quantity maintained on the alloc/dealloc hot path.
+    /// Live object count per small sizeclass on this thread.
     uint64_t live_count[NUM_SMALL_SIZECLASSES] = {};
-    /// Derived at snapshot time (see struct doc); left at zero by producers.
+    /// Cumulative allocations per small sizeclass.  Producers leave this at
+    /// zero; stats_export.cc derives it from
+    /// `live_count + cumulative_dealloc`, which holds once summed over the
+    /// whole pool.
     uint64_t cumulative_alloc[NUM_SMALL_SIZECLASSES] = {};
-    /// Cumulative deallocations per small sizeclass (monotone).  Bumped on the
-    /// freeing thread, which may or may not be the owning thread.
+    /// Cumulative deallocations per small sizeclass; only ever increases.
+    /// Bumped by the freeing thread, which need not be the owning thread.
     uint64_t cumulative_dealloc[NUM_SMALL_SIZECLASSES] = {};
 
-    /// Add another snapshot's per-class counters into this one.
+    /// Add another block's per-class counters into this one.
     void accumulate(const SizeClassStats& other) noexcept
     {
       for (size_t i = 0; i < NUM_SMALL_SIZECLASSES; i++)
@@ -226,8 +173,8 @@ namespace snmalloc
   };
 
   /**
-   * Process-global per-size-class aggregator, symmetric to
-   * `FrontendStatsGlobal`.  Same atomic / relaxed-ordering rationale.
+   * Process-global per-size-class aggregator.  Same purpose and same
+   * relaxed-atomic reasoning as `FrontendStatsGlobal`.
    */
   struct SizeClassStatsGlobal
   {
@@ -249,7 +196,7 @@ namespace snmalloc
       }
     }
 
-    void snapshot_into(SizeClassStats& out) const noexcept
+    void snapshot_into(SizeClassStats& out) noexcept
     {
       for (size_t i = 0; i < NUM_SMALL_SIZECLASSES; i++)
       {
@@ -271,20 +218,16 @@ namespace snmalloc
 #endif // SNMALLOC_STATS_FULL
 
   /**
-   * Per-Allocator telemetry state plus the hook surface the allocator hot
-   * paths call into.
+   * An allocator's telemetry state, plus the hooks its hot paths call.
    *
-   * Each `on_*` method is the single point where the corresponding counters
-   * are mutated; the allocator calls them by name and never touches the
-   * counter fields directly.  When neither stats tier is enabled this is an
-   * empty struct with empty (inlined-away) methods, so an
-   * `[[no_unique_address]]` `AllocStats` member costs zero bytes and the
-   * hot-path calls compile to nothing.
+   * The allocator only ever updates counters through these `on_*` methods.
+   * When neither stats tier is enabled this is an empty struct with empty
+   * methods, so the member costs no bytes and the calls compile away.
    */
   struct AllocStats
   {
 #ifdef SNMALLOC_STATS_BASIC
-    /// Frontend cache counters for this thread.
+    /// Frontend counters for this thread.
     FrontendStats frontend{};
 #endif
 #ifdef SNMALLOC_STATS_FULL
@@ -308,66 +251,66 @@ namespace snmalloc
 #endif
     }
 
-    /// Fast-path small allocation served from an existing free list.  The
-    /// alloc-count credit is batched at refill time; only the per-class live
-    /// counters move here.
+    /// Small allocation served from an existing free list.
     SNMALLOC_FAST_PATH_INLINE void
     on_small_alloc_fast(smallsizeclass_t sizeclass_idx) noexcept
     {
-#ifdef SNMALLOC_STATS_FULL
-      sizeclass.live_count[sizeclass_idx]++;
-#else
-      UNUSED(sizeclass_idx);
-#endif
-    }
-
-    /// Slow-path slab refill that handed `refill_count` objects onto the fast
-    /// free list (one returned to the caller, the rest credited ahead of their
-    /// future fast-path allocs).  One packed store credits both the cumulative
-    /// total and the slow-path call count; `fast_path_deallocs` is pre-credited
-    /// symmetrically.
-    SNMALLOC_FAST_PATH_INLINE void on_small_refill(
-      smallsizeclass_t sizeclass_idx, uint16_t refill_count) noexcept
-    {
 #ifdef SNMALLOC_STATS_BASIC
-      frontend.packed_allocs += static_cast<uint64_t>(refill_count) +
-        FrontendStats::PACKED_ALLOCS_SLOW_INC;
-      frontend.fast_path_deallocs += refill_count;
+      frontend.total_allocs++;
 #  ifdef SNMALLOC_STATS_FULL
       sizeclass.live_count[sizeclass_idx]++;
 #  else
       UNUSED(sizeclass_idx);
 #  endif
 #else
-      UNUSED(sizeclass_idx, refill_count);
+      UNUSED(sizeclass_idx);
 #endif
     }
 
-    /// Local-owner dealloc fast path: the freed object's slab is owned by this
-    /// thread, so both the cumulative-free and live counters move here.
+    /// Slab refill: one slow allocation.
+    SNMALLOC_FAST_PATH_INLINE void
+    on_small_refill(smallsizeclass_t sizeclass_idx) noexcept
+    {
+#ifdef SNMALLOC_STATS_BASIC
+      frontend.total_allocs++;
+      frontend.slow_path_allocs++;
+#  ifdef SNMALLOC_STATS_FULL
+      sizeclass.live_count[sizeclass_idx]++;
+#  else
+      UNUSED(sizeclass_idx);
+#  endif
+#else
+      UNUSED(sizeclass_idx);
+#endif
+    }
+
+    /// Dealloc of an object this thread owns, so both counters move here.
     SNMALLOC_FAST_PATH_INLINE void
     on_local_dealloc(sizeclass_t sc_full) noexcept
     {
-#ifdef SNMALLOC_STATS_FULL
-      // Only small sizeclasses are tracked in the histogram.  live_count
-      // cannot underflow: every local-fast-path dealloc pairs with a prior
-      // alloc on this same per-thread block (cross-thread frees take the
-      // remote path below).
+#ifdef SNMALLOC_STATS_BASIC
+      frontend.fast_path_deallocs++;
+#  ifdef SNMALLOC_STATS_FULL
+      // Only small sizeclasses are in the histogram.  `live_count` cannot
+      // underflow here: this path only runs for objects allocated on this same
+      // block, and cross-thread frees go to `on_remote_dealloc` instead.
       if (sc_full.is_small())
       {
         smallsizeclass_t sc = sc_full.as_small();
         sizeclass.cumulative_dealloc[sc]++;
         sizeclass.live_count[sc]--;
       }
+#  else
+      UNUSED(sc_full);
+#  endif
 #else
       UNUSED(sc_full);
 #endif
     }
 
-    /// Cross-allocator dealloc: the freed object is owned by another thread,
-    /// so it is routed through this thread's remote dealloc cache.  The
-    /// cumulative-free count is credited on this (freeing) thread; the paired
-    /// live decrement happens on the owning thread in `on_remote_ingest`.
+    /// Dealloc of an object owned by another allocator, routed through this
+    /// thread's remote dealloc cache.  Only the dealloc count moves here; the
+    /// owning thread applies the `live_count` decrement in `on_remote_ingest`.
     SNMALLOC_FAST_PATH_INLINE void
     on_remote_dealloc(sizeclass_t sc_full) noexcept
     {
@@ -386,11 +329,10 @@ namespace snmalloc
 #endif
     }
 
-    /// Owning-thread ingest of a batch of cross-thread frees from the message
-    /// queue.  `delta_bytes` is the byte total this message returned; the
-    /// object count is recovered by dividing by the class object size.  This
-    /// applies the live decrement that pairs with the `on_remote_dealloc`
-    /// cumulative bump the freeing thread made.
+    /// Owning thread receiving a batch of cross-thread frees off the message
+    /// queue.  `delta_bytes` is a byte total; the object count is that divided
+    /// by the sizeclass object size.  Applies the `live_count` decrement that
+    /// pairs with the freeing thread's `on_remote_dealloc`.
     SNMALLOC_FAST_PATH_INLINE void
     on_remote_ingest(sizeclass_t sc_full, size_t delta_bytes) noexcept
     {
@@ -407,11 +349,13 @@ namespace snmalloc
 #endif
     }
 
-    /// Drain this thread's counters into the process-global aggregators and
-    /// reset the local block.  Called from `ThreadAlloc::teardown` after the
-    /// allocator is about to be released back to the pool, so the next thread
-    /// to acquire it starts clean.  Deliberately not called from `flush()`,
-    /// which also runs on live threads and would erase counters mid-lifetime.
+    /// Move this thread's counters into the process-global aggregators and
+    /// clear the local block, so the next thread to acquire this allocator
+    /// starts from zero.
+    ///
+    /// Must only be called from `ThreadAlloc::teardown`, just before the
+    /// allocator returns to the pool.  Calling it from `flush()` would zero
+    /// the counters of a still-running thread.
     void drain_to_global() noexcept
     {
 #ifdef SNMALLOC_STATS_BASIC

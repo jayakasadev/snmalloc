@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: MIT
 //
-// Heap profiler -- pre-allocated lock-free pool of SampledAlloc nodes.
+// Heap profiler -- fixed-capacity lock-free pool of SampledAlloc nodes.
 //
-// Design:
-//   - Storage is one contiguous region of Capacity SampledAlloc objects,
-//     allocated via the OS directly (mmap on POSIX, VirtualAlloc on
-//     Windows). We deliberately do NOT call into snmalloc's allocator
-//     here -- the profile subsystem must never re-enter the host
-//     allocator from inside an allocation path.
-//   - Free-list is a Treiber stack with a 32-bit ABA tag in the high
-//     half of a 64-bit head word and a 32-bit node index in the low half.
-//   - `acquire()` returns nullptr (and bumps a drop counter) when empty;
-//     the caller silently skips the sample.
+// Storage is one contiguous region taken straight from the OS (mmap or
+// VirtualAlloc). It must never come from snmalloc itself: the profiler runs
+// inside the allocator's own alloc path.
+//
+// The free-list is a Treiber stack whose 64-bit head packs a node index and
+// an ABA tag. When the pool is empty `acquire()` returns nullptr and counts a
+// drop, and the caller skips the sample.
 
 #pragma once
 
@@ -38,11 +35,10 @@
 namespace snmalloc::profile
 {
   /**
-   * Lock-free pool of SampledAlloc nodes with a fixed capacity.
+   * Lock-free pool of `Capacity` SampledAlloc nodes.
    *
-   * Thread-safe. All methods are reentry-safe: they touch only the pool's
-   * own memory and call no host allocator. `init()` performs a one-shot
-   * OS-level reservation on first use.
+   * Thread-safe, and safe to call from inside the allocator: every method
+   * touches only the pool's own memory and never the host allocator.
    */
   template<size_t Capacity = SNMALLOC_PROFILE_POOL_CAPACITY>
   class NodePool
@@ -64,25 +60,21 @@ namespace snmalloc::profile
     }
 
     /**
-     * Reserve storage and thread the free-list. Idempotent and thread-safe.
-     * Safe to call from any sample-fire path.
+     * Reserve storage and build the free-list. Idempotent and thread-safe.
      */
     void init() noexcept
     {
-      // Cheap fast path: already initialised.
       if (SNMALLOC_LIKELY(initialized_.load(std::memory_order_acquire)))
         return;
 
-      // Slow path: race for the right to initialise.
+      // One thread wins the right to initialise; the rest wait.
       bool expected = false;
       if (!initializing_.compare_exchange_strong(
             expected, true, std::memory_order_acq_rel))
       {
-        // Lost race; spin until the winner publishes initialised_.
         while (!initialized_.load(std::memory_order_acquire))
         {
-          // Tight spin: init is O(Capacity) but fast; no need for
-          // anything fancier here. This is one-shot per process.
+          // Spin: init is O(Capacity) and happens once per process.
         }
         return;
       }
@@ -91,17 +83,15 @@ namespace snmalloc::profile
       void* base = os_reserve(bytes);
       if (base == nullptr)
       {
-        // Stuck initialising forever is worse than visibly failing;
-        // we leave initializing_ set so further callers spin (and
-        // observe via drop_count when they try to acquire from the
-        // never-initialised pool). The pool is unusable but the
-        // process keeps going.
+        // Publish as initialised with `nodes_` still null: the pool is
+        // unusable and every acquire counts a drop, but nothing blocks and
+        // the process keeps running.
         initialized_.store(true, std::memory_order_release);
         return;
       }
       nodes_ = static_cast<SampledAlloc*>(base);
 
-      // Construct each node and thread the pool_next chain.
+      // Construct the nodes and chain them into the free-list.
       for (uint32_t i = 0; i < Capacity; ++i)
       {
         new (&nodes_[i]) SampledAlloc();
@@ -116,12 +106,11 @@ namespace snmalloc::profile
     }
 
     /**
-     * Pop a node off the free-list. Returns nullptr on exhaustion.
+     * Pop a node, or nullptr if the pool is empty.
      *
-     * Caller owns the returned node exclusively; it has been reset via
-     * `reset_for_acquire()` and its state set to Live. The caller is
-     * expected to fill payload fields and then publish it on a
-     * SampledList via release-CAS.
+     * The caller owns the node exclusively. It arrives reset and marked
+     * Live, ready for the caller to fill in the payload and publish it on a
+     * SampledList.
      */
     SNMALLOC_FAST_PATH SampledAlloc* acquire() noexcept
     {
@@ -167,19 +156,17 @@ namespace snmalloc::profile
     }
 
     /**
-     * Push a node back on the free-list. Caller must ensure the node has
-     * already been removed (tombstoned + unlinked) from any SampledList
-     * before calling release().
+     * Return a node to the free-list. The caller must already have removed
+     * it from any SampledList.
      */
     SNMALLOC_FAST_PATH void release(SampledAlloc* n) noexcept
     {
       if (n == nullptr || nodes_ == nullptr)
         return;
-      // Mark Free with release so any in-flight snapshot reader observes
-      // the transition before pool_next is overwritten.
+      // Release so a snapshot in flight sees the node go Free before
+      // `pool_next` is overwritten.
       n->state.store(
         static_cast<uint8_t>(NodeState::Free), std::memory_order_release);
-      // Detach from SampledList semantics: clear the next link.
       n->next.store(0, std::memory_order_relaxed);
 
       const uint32_t idx = static_cast<uint32_t>(n - nodes_);
@@ -217,16 +204,14 @@ namespace snmalloc::profile
       return nodes_;
     }
 
-    /**
-     * Reset drops counter. Test-only helper.
-     */
+    /// Test-only.
     void debug_reset_drops() noexcept
     {
       drops_.store(0, std::memory_order_relaxed);
     }
 
   private:
-    /// Treiber head packed as { idx : 32, tag : 32 } in a single 64-bit word.
+    /// Free-list head: a node index plus an ABA tag in one 64-bit word.
     union Head
     {
       struct

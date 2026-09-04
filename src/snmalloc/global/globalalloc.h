@@ -4,9 +4,8 @@
 #include "threadalloc.h"
 
 #ifdef SNMALLOC_PROFILE
-// The alloc-side hook bodies live in profile/record.h.  Already pulled in via
-// backend_helpers.h, but re-included here so any TU that instantiates one of
-// the wrappers below picks up the template definition at the point of use.
+// Re-included so any translation unit instantiating a wrapper below has the
+// hook template definitions available.
 #  include "../profile/record.h"
 #endif
 
@@ -348,12 +347,10 @@ namespace snmalloc
     {
       p = ThreadAlloc::get().template alloc<Conts, ThreadAlloc::CheckInit>(sz);
     }
-    // Alloc chokepoint hook: the alloc-side counterpart to the H1 dealloc
-    // waist.  All public alloc entry points (malloc/calloc/realloc, operator
-    // new, jemalloc and Rust shims, BSD valloc/pvalloc, ...) funnel through
-    // the three wrappers in this file, so one hook per wrapper covers them
-    // all.  Runs after the inner alloc so the pointer is real and the pagemap
-    // sizeclass is current.  No-op when profiling is disabled.
+    // Every public alloc entry point runs through one of the wrappers in this
+    // file, so a hook per wrapper covers them all. It runs after the inner
+    // alloc so `p` and its pagemap entry are valid. No-op when profiling is
+    // disabled.
     profile::on_alloc<Config>(p, sz, sz);
     return p;
   }

@@ -1,25 +1,12 @@
-//! Glue between the parsers and snmalloc's in-tree
-//! [`SnMalloc::lookup_alloc_site`].
+//! Joins perf samples with [`SnMalloc::lookup_alloc_site`].
 //!
-//! The joiner walks a vector of parsed [`PerfSample`]s, tries to map
-//! each sample's data address back to the allocation that owns it,
-//! and tallies a per-allocation-site miss count.  Samples whose data
-//! address falls outside any live sampled allocation are routed into
-//! a single "unattributed" bucket — they're still useful as a
-//! denominator for the attribution rate, but they don't have a
-//! site-level home.
+//! Cache misses map to the live allocation containing their data
+//! address. Unmapped samples are unattributed.
 //!
 //! ## Live-process limitation
 //!
-//! `lookup_alloc_site` is backed by the per-process in-memory
-//! `SampledList`; it only resolves addresses that were sampled in the
-//! **current** process.  In the `snmalloc-tools` CLI this means the
-//! cache-miss / c2c subcommands are only useful when the same binary
-//! that recorded the perf trace also runs the joiner — typically the
-//! workload itself, with the tool invoked as a post-run cleanup step
-//! before exit.  See the crate-level README for the documented
-//! workflow; integration tests in `tests/integration.rs` exercise the
-//! joiner against allocations made by the test process itself.
+//! `lookup_alloc_site` only sees sampled allocations in this process.
+//! Run the joiner in the process that recorded the perf trace.
 
 use anyhow::Result;
 use serde::Serialize;
@@ -32,7 +19,7 @@ use crate::perf_script::PerfSample;
 ///
 /// `site_leaf` is the innermost (leaf) frame of the allocation's
 /// recorded call stack — the most precise "who allocated this byte"
-/// signal we have without symbolication.  `bytes` is the allocation's
+/// signal we have without symbolication. `bytes` is the allocation's
 /// rounded size (matches the `allocated_size` field on `BtSample`).
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct CacheMissRow {
@@ -58,13 +45,12 @@ pub struct C2cRow {
     pub site_leaf: String,
 }
 
-/// Run the cache-miss join.  For each sample with a `data_addr`,
+/// Run the cache-miss join. For each sample with a `data_addr`,
 /// invoke [`SnMalloc::lookup_alloc_site`]; tally hits by the leaf
-/// frame of the returned allocation stack.  Returns the top `n`
+/// frame of the returned allocation stack. Returns the top `n`
 /// sites by miss count, ranked descending.
 pub fn join_cache_misses(samples: &[PerfSample], n: usize) -> Result<Vec<CacheMissRow>> {
     let alloc = SnMalloc::new();
-    // (leaf_addr_as_usize, allocated_size) -> miss_count
     let mut buckets: std::collections::HashMap<(usize, u64), u64> = std::collections::HashMap::new();
 
     for s in samples {
@@ -83,8 +69,6 @@ pub fn join_cache_misses(samples: &[PerfSample], n: usize) -> Result<Vec<CacheMi
         *entry += 1;
     }
 
-    // Materialise to rows, sort by miss_count desc, then by leaf asc
-    // for determinism.
     let mut rows: Vec<CacheMissRow> = buckets
         .into_iter()
         .map(|((leaf, bytes), miss_count)| CacheMissRow {
@@ -104,9 +88,9 @@ pub fn join_cache_misses(samples: &[PerfSample], n: usize) -> Result<Vec<CacheMi
     Ok(rows)
 }
 
-/// Run the c2c (false-sharing) join.  For each cache-line summary
+/// Run the c2c (false-sharing) join. For each cache-line summary
 /// row, try to resolve the line's address to an allocation site and
-/// emit a row.  Lines that don't resolve are emitted with a sentinel
+/// emit a row. Lines that don't resolve are emitted with a sentinel
 /// site so the operator still sees the HITM count.
 pub fn join_c2c(lines: &[C2cLine], n: usize) -> Result<Vec<C2cRow>> {
     let alloc = SnMalloc::new();
@@ -156,7 +140,6 @@ mod tests {
 
     #[test]
     fn join_cache_misses_skips_samples_without_data_addr() {
-        // Sample with no data_addr is silently dropped, never panics.
         let samples = vec![PerfSample {
             ip: 0xdeadbeef,
             data_addr: None,
@@ -168,10 +151,6 @@ mod tests {
 
     #[test]
     fn join_c2c_unattributed_is_emitted() {
-        // Cache lines that don't resolve to a live sampled alloc
-        // still appear in the output with the sentinel site.  This
-        // is the documented behaviour: the operator wants to see the
-        // HITM count even when attribution fails.
         let lines = vec![C2cLine {
             cacheline_addr: 0xdead_beef_0000,
             hitm_count: 42,

@@ -13,9 +13,8 @@ name: Coverage
 # exercises.
 
 on:
-  # Auto triggers (pull_request / schedule) removed on the
-  # jayakasadev/snmalloc fork to save CI costs.  Re-enable upstream
-  # or run manually from the Actions tab.
+  # Pull_request and schedule triggers removed on this fork to save CI cost.
+  # Run manually from the Actions tab.
   workflow_dispatch:
 
 # Default token; the build does not push, comment, or modify any

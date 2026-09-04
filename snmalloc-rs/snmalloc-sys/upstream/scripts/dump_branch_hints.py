@@ -4,17 +4,10 @@
 #   https://github.com/microsoft/snmalloc/blob/main/scripts/dump_branch_hints.py
 # DO NOT EDIT DIRECTLY; update upstream and re-vendor.
 #
-# This copy lives under snmalloc-rs/snmalloc-sys/upstream/scripts/ so that the
-# script ships inside the published `snmalloc-sys` crate (which only vendors
-# `upstream/`, not the surrounding repo). snmalloc-sys/build.rs invokes it as
-# a best-effort sidecar to produce `OUT_DIR/branch_hints.json`, exported via
-# `cargo:rustc-env=SNMALLOC_BRANCH_HINTS_JSON=<path>` for downstream Rust
-# consumers (snmalloc-tools).
 """Dump every SNMALLOC_LIKELY(...) / SNMALLOC_UNLIKELY(...) hint site to JSON.
 
-Used as a build-time sidecar so post-hoc branch-miss analysis (in
-snmalloc-tools) can map a (file, line) tuple recovered from
-perf record/perf script back to a semantic hint kind ("LIKELY" / "UNLIKELY").
+snmalloc-tools uses the output to map a (file, line) pair recovered from
+`perf record` / `perf script` back to a hint kind, "LIKELY" or "UNLIKELY".
 
 Output schema:
     [
@@ -22,15 +15,13 @@ Output schema:
       ...
     ]
 
-Paths are repo-relative (POSIX separators) so the sidecar is portable across
-build dirs and platforms. Lines that merely *define* the macros (in
-ds_core/defines.h) are skipped so consumers don't have to filter them.
+Paths are repo-relative with POSIX separators, so the file works across build
+directories and platforms. Lines that *define* the macros (in
+ds_core/defines.h) are skipped.
 
-This script intentionally has no third-party dependencies and uses only
-stdlib so it can run anywhere CMake's Python interpreter detection succeeds.
-A regex over the source tree is enough: snmalloc's hint macros are always
-spelled `SNMALLOC_LIKELY(` or `SNMALLOC_UNLIKELY(` (no whitespace before the
-paren, no aliases). No clang AST tooling required.
+Standard library only, so it runs wherever CMake finds a Python interpreter.
+A regex is enough: the macros are always spelled `SNMALLOC_LIKELY(` or
+`SNMALLOC_UNLIKELY(`, with no aliases and no space before the paren.
 """
 
 from __future__ import annotations
@@ -45,15 +36,14 @@ from typing import Iterable
 
 HINT_RE = re.compile(r"\bSNMALLOC_(LIKELY|UNLIKELY)\(")
 
-# Files where the macro is defined, not used as a hint. We skip lines from
-# these locations even if they match HINT_RE to keep the inventory free of
-# false positives. Paths are repo-relative POSIX.
+# Files that define the macros rather than use them. Matches here are false
+# positives, so they are skipped. Paths are repo-relative POSIX.
 DEFINITION_FILES: frozenset[str] = frozenset({
     "src/snmalloc/ds_core/defines.h",
 })
 
-# File extensions worth scanning. snmalloc is header-mostly C++ but a couple
-# of .cc translation units also carry hints (e.g. override/jemalloc_compat.cc).
+# Extensions to scan. snmalloc is mostly headers, but some .cc files carry
+# hints too (for example override/jemalloc_compat.cc).
 SOURCE_SUFFIXES: tuple[str, ...] = (".h", ".hh", ".hpp", ".cc", ".cpp", ".cxx")
 
 
@@ -92,7 +82,7 @@ def collect(repo_root: Path, source_dir: Path) -> list[dict[str, object]]:
     out: list[dict[str, object]] = []
     for path in iter_source_files(source_dir):
         out.extend(scan_file(path, repo_root))
-    # Stable order: by file, line, kind. Makes the JSON diff-friendly.
+    # Sort by file, line, kind so the JSON is diff-friendly.
     out.sort(key=lambda e: (e["file"], e["line"], e["kind"]))
     return out
 
@@ -162,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(payload, encoding="utf-8")
 
-    # No-op if no hints found: still emit valid JSON ([]) and exit 0, per spec.
+    # With no hints found, the output is `[]` and the exit code is still 0.
     return 0
 
 

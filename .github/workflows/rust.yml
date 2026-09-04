@@ -7,9 +7,8 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 on:
-  # Auto triggers (push / pull_request) removed on the
-  # jayakasadev/snmalloc fork to save CI costs.  Re-enable upstream
-  # or run manually from the Actions tab.
+  # Push and pull_request triggers removed on this fork to save CI cost.
+  # Run manually from the Actions tab.
   workflow_dispatch:
 
 env:
@@ -70,11 +69,9 @@ jobs:
   # ============================================================================
   # Heap-profiling feature build
   #
-  # Exercises the `profiling` cargo feature (which propagates
-  # SNMALLOC_PROFILE=ON to the C++ build via snmalloc-sys) on every push.
-  # Restricted to Linux + macOS because the profile code paths are validated
-  # there in the C++ matrix; Windows profile coverage can be added later if
-  # needed.
+  # Exercises the `profiling` cargo feature, which makes snmalloc-sys pass
+  # SNMALLOC_PROFILE=ON to the C++ build. Linux and macOS only, matching
+  # where the C++ matrix covers the profile code paths.
   # ============================================================================
   profiling:
     runs-on: ${{ matrix.os }}

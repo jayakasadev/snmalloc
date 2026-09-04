@@ -2,15 +2,10 @@
 //
 // Heap profiler -- per-thread Poisson sampler.
 //
-// Math: byte-counted Poisson process. Fast path is one signed-int subtract
-// + one branch. Slow path draws Exp(rate).
-//
-// Per-sample side-effects at sample fire:
-//   1. Re-entrancy check via ReentrancyGuard.
-//   2. NodePool::acquire to get a SampledAlloc; drop on exhaustion.
-//   3. Stack capture via the profile stack walker.
-//   4. Populate SampledAlloc payload.
-//   5. SampledList::push to publish.
+// One sample fires per ~`sampling_rate` bytes of requested memory. Each
+// thread keeps a byte countdown: the fast path subtracts the request size and
+// branches, and the slow path draws the next interval from Exp(rate), claims
+// a node, captures a stack, and publishes the sample.
 
 #pragma once
 
@@ -34,9 +29,8 @@
 #  endif
 #endif
 
-// Cache-line width used for `SamplerHotState` alignment so the per-thread
-// fast-path counter does not false-share with neighbouring data. Apple
-// Silicon uses a 128-byte L1 line; everything else is 64 bytes.
+// Alignment for the per-thread counter so it does not false-share with
+// neighbouring data. Apple Silicon uses 128-byte lines, elsewhere 64.
 #ifndef SNMALLOC_CACHE_LINE_SIZE
 #  if defined(__APPLE__) && defined(__aarch64__)
 #    define SNMALLOC_CACHE_LINE_SIZE 128
@@ -48,39 +42,21 @@
 namespace snmalloc::profile
 {
   /**
-   * Raw per-thread fast-path countdown.
+   * Per-thread countdown, in bytes of request, driving the alloc fast path.
    *
-   * Promoting the hot counter out of `Sampler` to a namespace-scope
-   * `thread_local int64_t` lets the inlined alloc-side hook
-   * (`profile::record_alloc<Config>` in profile/record.h) materialise
-   * its fast path as a single TLS subtract + signed compare, with no
-   * `Sampler`-typed TLS lookup at all on the common branch.  The
-   * slow path indirects through `tl_sampler` (cheap, ~1-in-512-KiB).
-   *
-   * Initialisation convention: `0` means "uninitialised; bootstrap on
-   * first call".  The fast path's `<= 0` branch funnels the very first
-   * allocation on a thread into the slow path, which then draws an
-   * Exp(rate) interval and seeds the counter.
-   *
-   * The Sampler class retains its own `hot_.bytes_until_sample` for
-   * member-API callers (unit tests construct stack-allocated `Sampler`
-   * instances and expect per-instance counter state).  The production
-   * `tl_sampler` singleton is bypassed on the fast path.
+   * `0` means "not yet seeded": the fast path's `<= 0` branch sends the first
+   * allocation on a thread into the slow path, which draws an Exp(rate)
+   * interval and seeds the counter.
    */
   inline thread_local int64_t bytes_until_sample = 0;
 
   /**
-   * Global state shared across all per-thread Sampler instances.
-   *
-   * Lives in an inline variable so it has one definition across TUs (C++17).
-   * `set_sampling_rate(0)` disables sampling globally; existing per-thread
-   * countdowns remain valid (sample_interval_at_capture is recorded per
-   * fire so a later rate change does not mis-weight already-captured
-   * samples).
+   * State shared by every thread's sampler. `inline` so all translation units
+   * see one copy.
    */
   struct SamplerGlobals
   {
-    /// Default mean sampling interval in bytes (matches tcmalloc default).
+    /// Mean sampling interval, in bytes.
     static constexpr size_t kDefaultSamplingRate = 512 * 1024;
 
     static std::atomic<size_t>& sampling_rate() noexcept
@@ -89,21 +65,21 @@ namespace snmalloc::profile
       return rate;
     }
 
-    /// Global pool of SampledAlloc nodes. One per process.
+    /// One node pool per process.
     static NodePool<>& pool() noexcept
     {
       static NodePool<> p;
       return p;
     }
 
-    /// Global list of currently-sampled allocations. One per process.
+    /// One list of live samples per process.
     static SampledList& list() noexcept
     {
       static SampledList l;
       return l;
     }
 
-    /// Process-wide thread salt for PRNG seeding (XOR mixed in).
+    /// Mixed into each thread's PRNG seed so threads diverge.
     static std::atomic<uint64_t>& thread_salt() noexcept
     {
       static std::atomic<uint64_t> salt{0xDEADBEEFCAFEBABEULL};
@@ -112,20 +88,8 @@ namespace snmalloc::profile
   };
 
   /**
-   * Per-thread Poisson sampler.
-   *
-   * Cost model (fast path):
-   *   - one int64_t subtract on bytes_until_sample_
-   *   - one signed compare + conditional branch
-   *   - return false
-   * Hits the slow path once per ~sampling_rate bytes (default 512 KiB).
-   *
-   * Slow path (~once per 512 KiB):
-   *   - re-entrancy check
-   *   - xoshiro256** step (~5 cycles)
-   *   - exponential draw via libm `log` (~20 cycles)
-   *   - weight + counter update
-   *   - on sample fire: pool acquire + stack walk + list push
+   * Per-thread Poisson sampler. One instance per thread; the counter and PRNG
+   * state are not shared.
    */
   class Sampler
   {
@@ -135,45 +99,22 @@ namespace snmalloc::profile
     Sampler& operator=(const Sampler&) = delete;
 
     /**
-     * Hot path. Returns true iff the current allocation was sampled.
+     * Returns true if this allocation was sampled, in which case
+     * `last_sample()` gives the published node.
      *
-     * On true, the caller may read `last_sample()` to obtain the
-     * SampledAlloc* that was published; on false, last_sample() returns
-     * nullptr.
-     *
-     * Side-effect on fire: the SampledAlloc node is pushed onto the
-     * global SampledList. The caller has no responsibility for the node's
-     * lifetime -- it stays on the list until the corresponding dealloc
-     * hook removes it.
+     * The caller does not own that node: it stays on the global SampledList
+     * until the matching dealloc hook removes it.
      */
     SNMALLOC_FAST_PATH_INLINE bool record_alloc(
       uintptr_t alloc_addr,
       size_t requested_size,
       size_t allocated_size) noexcept
     {
-      // Fast path: a single TLS decrement + signed compare.
-      //
-      // Re-entrancy detection lives in `record_alloc_slow` (below).
-      // Skipping the check on the hot path saves one TLS load and one
-      // mispredictable branch per allocation; the only behaviour
-      // difference is that under re-entry the per-thread countdown is
-      // permitted to tick negative until the slow path next fires.  The
-      // slow path observes the negative counter, notices the re-entry
-      // flag, and bails without resetting the counter -- so the next
-      // sample fires immediately when the outer slow path exits, which
-      // is the desired behaviour.  Sample weighting accounts for the
-      // overshoot via `rate - hot_.bytes_until_sample + requested_size`
-      // so accuracy is preserved.
-      //
-      // In production the alloc-side hook in `record.h` operates on a
-      // namespace-scope TLS counter (`bytes_until_sample`) and only calls
-      // into the Sampler on the slow path.  This member entry point is
-      // preserved for unit tests that exercise stack-allocated `Sampler`
-      // instances -- those want per-instance counter state, which the
-      // namespace TLS cannot provide.
+      // Re-entrancy is checked in the slow path, not here. Under re-entry the
+      // countdown is allowed to run negative; the slow path then bails
+      // without resetting it, so the next sample fires as soon as the outer
+      // slow path finishes. The weight maths accounts for the overshoot.
       hot_.bytes_until_sample -= static_cast<int64_t>(requested_size);
-      // Fast-path stays in branch-predictor's favour: the vast majority of
-      // allocations don't fire a sample (default 1-in-512KiB).
       if (SNMALLOC_LIKELY(hot_.bytes_until_sample > 0))
       {
         last_sample_ = nullptr;
@@ -182,25 +123,17 @@ namespace snmalloc::profile
       return record_alloc_slow(alloc_addr, requested_size, allocated_size);
     }
 
-    /// Convenience overload for callers that only have the request size.
     SNMALLOC_FAST_PATH_INLINE bool record_alloc(size_t requested_size) noexcept
     {
       return record_alloc(0, requested_size, requested_size);
     }
 
     /**
-     * Slow-path-only entry used by the namespace-TLS fast path
-     * (`tl_record_alloc`).
+     * Slow path for the namespace-scope counter used by `tl_record_alloc`.
      *
-     * The caller has already debited `requested_size` from the
-     * namespace-scope `bytes_until_sample` and observed a non-positive
-     * counter.  This entry mirrors the namespace TLS counter into
-     * `hot_.bytes_until_sample` (so the Sampler's bootstrap / weight
-     * maths see the post-debit value), runs the slow path
-     * (re-entrancy check, bootstrap, weight math, pool acquire, stack
-     * walk, list push), then writes the freshly-drawn next interval
-     * back out via the `counter_inout` reference so the fast path can
-     * resume.
+     * The caller must already have subtracted `requested_size` from
+     * `counter_inout` and seen it go non-positive. The next interval is
+     * written back through `counter_inout` so the fast path can resume.
      */
     SNMALLOC_SLOW_PATH bool record_alloc_from_namespace_tls(
       uintptr_t alloc_addr,
@@ -216,8 +149,8 @@ namespace snmalloc::profile
     }
 
     /**
-     * Weight in bytes-of-request of the most recent sample. Valid only
-     * immediately after record_alloc returned true.
+     * Weight of the most recent sample, in bytes of request. Only valid
+     * immediately after `record_alloc` returned true.
      */
     [[nodiscard]] uint64_t last_weight() const noexcept
     {
@@ -225,8 +158,8 @@ namespace snmalloc::profile
     }
 
     /**
-     * Sampling interval that was in force at the moment of the last sample.
-     * Persisted per-node on SampledAlloc::sample_interval_at_capture too.
+     * Sampling interval in bytes that was in force when the last sample
+     * fired.
      */
     [[nodiscard]] uint64_t last_interval() const noexcept
     {
@@ -234,37 +167,30 @@ namespace snmalloc::profile
     }
 
     /**
-     * The SampledAlloc that was just published, or nullptr if the most
-     * recent record_alloc returned false (or the pool was exhausted).
+     * The node just published, or nullptr if the last `record_alloc` did not
+     * sample or the pool was empty.
      */
     [[nodiscard]] SampledAlloc* last_sample() const noexcept
     {
       return last_sample_;
     }
 
-    /**
-     * Current value of the per-thread countdown. Test-only.
-     */
+    /// Test-only: current value of this sampler's countdown.
     [[nodiscard]] int64_t debug_bytes_until_sample() const noexcept
     {
       return hot_.bytes_until_sample;
     }
 
+    /// Test-only: true once the slow path has seeded this sampler.
     [[nodiscard]] bool debug_initialized() const noexcept
     {
-      // Bootstrap state is now inferred from `interval_at_capture_`:
-      // it is zero until the first successful slow-path completion, at
-      // which point it is set to the active sampling rate (which is
-      // strictly non-zero because rate == 0 short-circuits earlier in
-      // the slow path).  Exposed for the unit tests that previously
-      // observed the explicit `initialized_` flag.
       return interval_at_capture_ != 0;
     }
 
     /**
-     * Set the global mean sampling interval, in bytes. 0 disables sampling.
-     * Per-thread countdowns are not redrawn; the new rate takes effect
-     * at each thread's next slow-path entry.
+     * Set the global mean sampling interval in bytes; 0 disables sampling.
+     * Per-thread countdowns are not redrawn, so a change takes effect at each
+     * thread's next slow-path entry.
      */
     static void set_sampling_rate(size_t bytes) noexcept
     {
@@ -282,13 +208,10 @@ namespace snmalloc::profile
       size_t requested_size,
       size_t allocated_size) noexcept
     {
-      // Re-entrancy short-circuit.  Moved here from the fast path so the
-      // ~99.99% of allocations that never enter the slow path do not pay
-      // a TLS load + branch.  When we get here under re-entry (e.g. the
-      // stack walker mallocs a thread-local buffer on first use) the
-      // counter is left negative; the next allocation will re-enter the
-      // slow path which is fine -- re-entry is bounded by the outer
-      // slow-path frame.
+      // Bail if this thread is already inside the sampler, e.g. because the
+      // stack walker allocated on first use. The counter stays negative, so
+      // the next allocation comes back here; re-entry is bounded by the
+      // outer slow-path frame.
       if (SNMALLOC_UNLIKELY(sampler_reentered()))
       {
         last_sample_ = nullptr;
@@ -299,87 +222,65 @@ namespace snmalloc::profile
         SamplerGlobals::sampling_rate().load(std::memory_order_relaxed);
       if (SNMALLOC_UNLIKELY(rate == 0))
       {
-        // Sampling disabled. Keep the counter parked far in the future so
-        // the fast path keeps returning false without re-entering here.
-        // We do NOT touch `interval_at_capture_` here -- a later
-        // re-enable of sampling will re-bootstrap naturally via the
-        // first-sample branch below if the sampler was never bootstrapped.
+        // Sampling disabled: park the counter far in the future so the fast
+        // path stops coming here. `interval_at_capture_` is left alone, so
+        // re-enabling sampling still seeds via the branch below.
         hot_.bytes_until_sample = INT64_MAX / 2;
         last_sample_ = nullptr;
         return false;
       }
 
-      // The per-Sampler bootstrap branch is detected via
-      // `interval_at_capture_ == 0` instead of a dedicated `initialized_`
-      // boolean.  `interval_at_capture_` is set to the active sampling
-      // rate (always strictly positive in this branch) immediately after
-      // a successful bootstrap, so it doubles as the "already
-      // bootstrapped" signal.  This saves a member load + branch every
-      // time the slow path is entered after the first sample (i.e. every
-      // ~rate bytes for the lifetime of the thread).
+      // A zero `interval_at_capture_` means this sampler has never been
+      // seeded; `rate` is non-zero here, so setting it below also marks the
+      // sampler as seeded.
       if (SNMALLOC_UNLIKELY(interval_at_capture_ == 0))
       {
-        // First-sample bootstrap: the initial countdown is itself drawn
-        // from Exp(rate). We do NOT auto-sample the first allocation --
-        // that would reintroduce the same bias from the other direction.
+        // Draw the first countdown from Exp(rate) rather than sampling the
+        // first allocation outright, which would bias the estimator.
         seed_prng_if_needed();
         hot_.bytes_until_sample = draw_exponential(rate, prng_step()) -
           static_cast<int64_t>(requested_size);
-        // Mark bootstrapped.  `interval_at_capture_` is the published
-        // "last sample's interval" -- not yet meaningful here because no
-        // sample has fired, but `last_sample()` returns nullptr on this
-        // path so observers can disambiguate.  Setting it to `rate`
-        // guarantees we never re-enter the bootstrap branch.
         interval_at_capture_ = rate;
         if (hot_.bytes_until_sample > 0)
         {
           last_sample_ = nullptr;
           return false;
         }
-        // First allocation is large enough to itself cross the threshold;
-        // fall through and fire a sample naturally.
+        // This first request is big enough to cross the threshold on its own,
+        // so fall through and fire a sample.
       }
 
-      // Compute weight in bytes of request *before* updating the counter.
-      // hot_.bytes_until_sample here is <= 0 (overshoot).
-      // weight = rate + requested_size + (-hot_.bytes_until_sample)
-      //        = rate - hot_.bytes_until_sample + requested_size
-      //
-      // Compute the signed sum in int64_t then narrow back to uint64_t
-      // in one explicit cast so -Wsign-conversion doesn't fire on the
-      // mixed-signedness intermediates.
+      // Weight in bytes of request, counting the overshoot: the counter is
+      // <= 0 here, so this is rate + requested_size + (-counter).
       weight_ = static_cast<uint64_t>(
         static_cast<int64_t>(rate) -
         static_cast<int64_t>(hot_.bytes_until_sample) +
         static_cast<int64_t>(requested_size));
       interval_at_capture_ = rate;
 
-      // Reset the countdown by drawing the next interval.
+      // `+=`, not `=`, so the overshoot carries into the next interval.
       hot_.bytes_until_sample += draw_exponential(rate, prng_step());
 
-      // Now the fun part: claim a node, capture a stack, publish on the
-      // global list. Wrap in ReentrancyGuard so any transitive allocator
-      // calls from the stack walker (or NodePool's first-call mmap)
-      // re-enter `record_alloc_slow`, see the re-entry flag in the
-      // prologue check above, and bail out without further work.
+      // Guard the work below: anything it allocates re-enters this function,
+      // sees the flag, and bails.
       ReentrancyGuard guard;
 
       SampledAlloc* node = SamplerGlobals::pool().acquire();
       if (SNMALLOC_UNLIKELY(node == nullptr))
       {
-        // Pool exhausted. The drop is recorded by the pool itself.
+        // Pool empty; the pool itself counts the drop.
         last_sample_ = nullptr;
-        return true; // sample fired logically, just not recorded
+        return true; // sample fired, just not recorded
       }
 
       node->alloc_addr = alloc_addr;
-      node->requested_size = requested_size;
-      node->allocated_size = allocated_size;
+      node->requested_size.store(requested_size, std::memory_order_relaxed);
+      node->allocated_size.store(allocated_size, std::memory_order_relaxed);
       node->weight = weight_;
       node->sample_interval_at_capture = interval_at_capture_;
       node->tid = current_tid();
 
-      // Skip one frame to drop record_alloc_slow itself from the trace.
+      // Skip one frame so this function does not appear in the trace.
       node->stack_depth = static_cast<uint8_t>(
         snmalloc::profile::stack_walk(node->stack, MaxStackFrames, 1));
 
@@ -388,7 +289,7 @@ namespace snmalloc::profile
       return true;
     }
 
-    // ---- xoshiro256** ----------------------------------------------------
+    // xoshiro256** step.
     SNMALLOC_FAST_PATH_INLINE uint64_t prng_step() noexcept
     {
       const uint64_t result = rotl(s_[1] * 5, 7) * 9;
@@ -399,7 +300,7 @@ namespace snmalloc::profile
       s_[0] ^= s_[3];
       s_[2] ^= t;
       s_[3] = rotl(s_[3], 45);
-      // OR-in 1 ensures non-zero output so __builtin_clzll is defined.
+      // Never return 0: `draw_exponential` requires a non-zero draw.
       return result | 1;
     }
 
@@ -413,12 +314,12 @@ namespace snmalloc::profile
       if (SNMALLOC_LIKELY((s_[0] | s_[1] | s_[2] | s_[3]) != 0))
         return;
       const uint64_t a = read_cycle_counter();
-      const uint64_t b = reinterpret_cast<uintptr_t>(&a); // stack address
+      const uint64_t b = reinterpret_cast<uintptr_t>(&a);
       const uint64_t c = SamplerGlobals::thread_salt().fetch_add(
         0x9E3779B97F4A7C15ULL, std::memory_order_relaxed);
       // SplitMix64 expansion to four words.
       uint64_t z = a ^ b ^ c;
-      // Ensure z != 0 so the SplitMix64 mixes don't all collapse to 0.
+      // A zero seed would make every mix collapse to zero.
       if (z == 0)
         z = 0x9E3779B97F4A7C15ULL;
       for (int i = 0; i < 4; ++i)
@@ -441,29 +342,20 @@ namespace snmalloc::profile
       __asm__ volatile("mrs %0, cntvct_el0" : "=r"(v));
       return v;
 #else
-      // Fallback entropy: the address of a thread-local rather than a
-      // stack local (`&x` trips -Wreturn-stack-address on 32-bit gcc).
-      // The exact value doesn't matter -- only mixed into the PRNG seed
-      // at construction time.
+      // No cycle counter here: use the address of a thread-local, which only
+      // has to differ between threads.
       thread_local uint64_t entropy = 0;
       return reinterpret_cast<uintptr_t>(&entropy);
 #endif
     }
 
     /**
-     * Draw X ~ Exp(mean) from a uniform `r != 0`.
+     * Draw X ~ Exp(mean) in bytes from a uniform `r != 0`, using
+     * X = -mean * ln(U) with U = (r >> 11) * 2^-53 in (0, 1].
      *
-     * Identity:  X = -mean * ln(U), where U = (r >> 11) * 2^-53 in (0, 1].
-     *
-     * Uses libm `std::log`. The slow path fires at most once per ~`mean`
-     * bytes of request, so the libm call is amortised to <<1 ns/alloc on
-     * the fast path. `log` is a pure leaf function with no allocation and
-     * no global state; the `ReentrancyGuard` in record_alloc_slow provides
-     * defence-in-depth against reentrancy either way.
-     *
-     * Conversion of `r` to a double in (0, 1]: take the top 53 bits as the
-     * mantissa to avoid double-rounding; "(r >> 11) | 1" guarantees the
-     * value is strictly positive so `log` never returns -inf.
+     * Taking the top 53 bits as the mantissa avoids double-rounding, and
+     * forcing the low bit keeps U strictly positive so `log` cannot return
+     * -inf. `std::log` is a leaf call: no allocation, no global state.
      */
     SNMALLOC_FAST_PATH_INLINE static int64_t
     draw_exponential(uint64_t mean, uint64_t r) noexcept
@@ -471,36 +363,29 @@ namespace snmalloc::profile
       const uint64_t bits = (r >> 11) | 1; // 53-bit mantissa, non-zero
       const double u =
         static_cast<double>(bits) * (1.0 / static_cast<double>(1ULL << 53));
-      const double x = -std::log(u); // x in (0, ln(2^53)) ~ (0, 36.7)
+      const double x = -std::log(u); // in (0, 36.7]
       const double bytes = static_cast<double>(mean) * x;
-      // +1 guarantees forward progress even when bytes rounds to zero.
+      // +1 keeps the countdown moving when `bytes` rounds to zero.
       return static_cast<int64_t>(bytes) + 1;
     }
 
     static uint64_t current_tid() noexcept
     {
-      // Use the address of a thread_local as a stable thread identity.
-      // This avoids platform-specific syscalls in the sampler hot path
-      // and is sufficient for downstream readers that just need to
-      // distinguish threads.
+      // The address of a thread-local is a stable per-thread id and needs no
+      // syscall. Readers only use it to tell threads apart.
       thread_local int tid_anchor = 0;
       return reinterpret_cast<uintptr_t>(&tid_anchor);
     }
 
   public:
-    // ---- layout-exposed types (public for offset asserts) ---------------
-    //
-    // The per-thread fast-path counter lives in a dedicated cache-line-
-    // aligned struct, with `bytes_until_sample` as the first member.
-    // Cache-line aligned so concurrent dealloc clears on the same thread
-    // don't false-share with the sampler hot path.
+    // Cache-line aligned so the hot counter does not false-share with colder
+    // state or with other threads' data. Public so the offset can be
+    // asserted below.
     struct alignas(SNMALLOC_CACHE_LINE_SIZE) SamplerHotState
     {
       int64_t bytes_until_sample{0};
     };
 
-    /// Layout check: the hot counter is the first member of the hot state
-    /// struct (offset 0 within the cache-aligned region).
     static constexpr size_t kBytesUntilSampleOffset =
       offsetof(SamplerHotState, bytes_until_sample);
     static_assert(
@@ -509,12 +394,8 @@ namespace snmalloc::profile
       "SamplerHotState so it sits at offset 0 of the cache-aligned region");
 
   private:
-    // ---- state ----------------------------------------------------------
-    //
-    // `hot_` is intentionally the first member of Sampler: when the TLS
-    // sampler is itself cache-aligned (alignas(SamplerHotState) is
-    // inherited via the SamplerHotState member), the hot counter lives in
-    // its own cache line distinct from any colder Sampler state below.
+    // `hot_` must stay the first member so the counter gets its own cache
+    // line, separate from the colder state below it.
     SamplerHotState hot_{};
     uint64_t s_[4]{0, 0, 0, 0};
     uint64_t weight_{0};
@@ -522,37 +403,24 @@ namespace snmalloc::profile
     SampledAlloc* last_sample_{nullptr};
   };
 
-  /**
-   * Per-thread sampler. Trivially destructible; lives in TLS.
-   */
+  /// The sampler for this thread. Trivially destructible.
   inline thread_local Sampler tl_sampler;
 
   /**
-   * Production alloc-side fast-path entry.
+   * Alloc-side entry point used by `record_alloc` in record.h.
    *
-   * Called from `profile::record_alloc<Config>` in record.h.  The
-   * fast-path body lives in a free function so the compiler sees a
-   * pure namespace-TLS subtract + branch, with no `Sampler`-typed TLS
-   * lookup on the common path.  Slow path indirects through the
-   * thread-local `tl_sampler` and forwards into
-   * `Sampler::record_alloc_slow` via the existing member entry.
-   *
-   * Returns true iff the current allocation was sampled (in which
-   * case the caller may consult `tl_sampler.last_sample()` to obtain
-   * the published SampledAlloc*).
+   * Returns true if this allocation was sampled, in which case
+   * `tl_sampler.last_sample()` holds the published node.
    */
   SNMALLOC_FAST_PATH_INLINE bool tl_record_alloc(
     uintptr_t alloc_addr, size_t requested_size, size_t allocated_size) noexcept
   {
-    // One TLS load + sub + store + branch on the common path.
     bytes_until_sample -= static_cast<int64_t>(requested_size);
     if (SNMALLOC_LIKELY(bytes_until_sample > 0))
       return false;
 
-    // Slow path: enter the per-thread Sampler.  Pass the namespace TLS
-    // counter by reference; the Sampler runs its slow-path machinery
-    // and writes the freshly-drawn next interval back through the
-    // reference so the fast path resumes seamlessly.
+    // The sampler updates the counter through this reference, so the fast
+    // path picks up the next interval.
     return tl_sampler.record_alloc_from_namespace_tls(
       alloc_addr, requested_size, allocated_size, bytes_until_sample);
   }

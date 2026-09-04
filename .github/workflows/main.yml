@@ -8,9 +8,8 @@ concurrency:
 
 # Controls when the workflow will run
 on:
-  # Auto triggers (push / pull_request) removed on the
-  # jayakasadev/snmalloc fork to save CI costs.  Re-enable upstream
-  # or run manually from the Actions tab.
+  # Push and pull_request triggers removed on this fork to save CI cost.
+  # Run manually from the Actions tab.
   workflow_dispatch:
 
 env:
@@ -133,12 +132,10 @@ jobs:
             dependencies: "sudo apt install -y ninja-build libc++-dev"
             test-exclude-pattern: "memcpy|external_pointer"
             test-extra-args: "--repeat-until-fail 2"
-          # Profile + TSan: exercise the heap-profiling code paths
-          # (perf-profile_stress + func-profile_*) under ThreadSanitizer.
-          # Uses libc++ because TSan requires a TSan-instrumented C++
-          # runtime; libstdc++ is not instrumented on Ubuntu.  The
-          # `-R profile_` ctest filter restricts the run to profile
-          # tests so the sanitizer overhead stays within the CI budget.
+          # Heap-profiling paths under ThreadSanitizer.  Uses libc++ because
+          # TSan needs an instrumented C++ runtime and Ubuntu's libstdc++ is
+          # not instrumented.  `-R profile_` limits the run to the profile
+          # tests, keeping sanitizer overhead inside the CI budget.
           - os: "ubuntu-24.04"
             variant: "Profile + TSan (clang)"
             build-type: "Debug"
@@ -149,9 +146,8 @@ jobs:
               -DCMAKE_CXX_FLAGS=-stdlib="libc++ -g"
             dependencies: "sudo apt install -y ninja-build libc++-dev"
             test-extra-args: "-R profile_"
-          # Profile + ASan: exercise the heap-profiling code paths
-          # under AddressSanitizer.  ASan is compatible with libstdc++,
-          # so no extra runtime dependency is needed beyond ninja.
+          # Heap-profiling paths under AddressSanitizer.  ASan works with
+          # libstdc++, so ninja is the only extra dependency.
           - os: "ubuntu-24.04"
             variant: "Profile + ASan (clang)"
             build-type: "Debug"
@@ -515,22 +511,18 @@ jobs:
   # ============================================================================
   # Profile + PGO (clang) — two-stage profile-guided optimization build
   #
-  # Runs scripts/run-pgo-build.sh end-to-end: stage 1 builds an
-  # instrumented snmalloc + func-profile_overhead-fast, executes it to
-  # populate .profraw data, merges via llvm-profdata, and stage 2
-  # rebuilds with -fprofile-use=<merged.profdata>. The use-stage
-  # libsnmallocshim-rust.a is uploaded as a release artifact so
-  # downstream consumers (snmalloc-rs and friends) can pick up the
-  # PGO-optimized static archive on every push to main.
+  # Runs scripts/run-pgo-build.sh: stage 1 builds an instrumented snmalloc
+  # plus func-profile_overhead-fast and runs it to produce .profraw data,
+  # llvm-profdata merges that, and stage 2 rebuilds with
+  # -fprofile-use=<merged.profdata>. The resulting libsnmallocshim-rust.a is
+  # uploaded so downstream consumers can use the PGO-optimized archive.
   #
-  # macOS is intentionally skipped — the matrix has limited macOS
-  # minutes and the AppleClang/Xcode profraw format is pinned per OS
-  # image, which would force re-merge across runner upgrades. Run
-  # scripts/run-pgo-build.sh locally on macOS.
+  # Linux only. On macOS the profraw format is pinned per Xcode image, which
+  # would force a re-merge on every runner upgrade; run
+  # scripts/run-pgo-build.sh locally instead.
   #
-  # LLVM 19 matches the COMPILER_RT_LLVM_VERSION env at the top of
-  # this file and the coverage.yml job, so llvm-profdata's raw-profile
-  # format is consistent across CI legs.
+  # LLVM 19 matches COMPILER_RT_LLVM_VERSION at the top of this file and the
+  # coverage.yml job, so the raw-profile format is the same across CI jobs.
   # ============================================================================
   pgo:
     name: Profile + PGO (clang)
@@ -544,19 +536,18 @@ jobs:
         sudo apt-get install -y ninja-build clang-19 llvm-19
     - name: Run two-stage PGO build
       env:
-        # Route stage artifacts to absolute paths under the runner
-        # workspace so the upload-artifact step below can find them
-        # regardless of where the script's repo_root resolves to.
+        # Absolute paths under the runner workspace, so the upload step
+        # below finds the artifacts wherever the script's repo_root lands.
         CC: clang-19
         CXX: clang++-19
         PGO_STAGE1_DIR: ${{ github.workspace }}/build-pgo-gen
         PGO_STAGE2_DIR: ${{ github.workspace }}/build-pgo-use
         PGO_PROFILE_DATA_DIR: ${{ github.workspace }}/build-pgo-gen/pgo-data
         PGO_PROFILE_FILE: ${{ github.workspace }}/build-pgo-gen/pgo.profdata
-        # SNMALLOC_RUST_SUPPORT=ON materializes libsnmallocshim-rust.a
-        # under the use-stage build directory; that file is the
-        # uploaded artifact below. Use CMake-provided clang names so
-        # the configure step does not fall back to system gcc.
+        # SNMALLOC_RUST_SUPPORT=ON produces libsnmallocshim-rust.a in the
+        # stage-2 build directory, which is the artifact uploaded below.
+        # Name the clang binaries explicitly so configure does not fall
+        # back to the system gcc.
         PGO_EXTRA_CMAKE_FLAGS: >-
           -G Ninja
           -DSNMALLOC_RUST_SUPPORT=ON

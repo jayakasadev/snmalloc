@@ -1,29 +1,24 @@
 #!/usr/bin/env bash
-# Pinned Linux re-run of `snmalloc-rs/benches/profile_bench.rs` for
-# heap-profiling perf ticket 86aj0jg36.
+# Runs `snmalloc-rs/benches/profile_bench.rs` on a quiet, pinned Linux host,
+# where run-to-run variance is low enough to see small differences.
 #
-# macOS bench variance (~4-7% sigma on M4 Pro) is larger than the residual
-# overhead the ticket needs to call a verdict on (<1% idle ratio). This
-# script reproduces the ticket's recipe on a bare-metal Linux desktop:
-#
-#   1. Save host state (cpufreq governor per cpu, boost flag, SMT sibling
-#      online state) so the cleanup trap can restore it after the run.
-#   2. Lock the cpufreq governor of the target CPU (default cpu0) to
-#      "performance", disable turbo/boost, and offline the SMT sibling
-#      so the bench thread owns its physical core's L1/L2 alone.
-#   3. Best-effort stop noisy systemd services (snapd, packagekit,
-#      unattended-upgrades, cron) for the duration of the run.
-#   4. Run `cargo bench --features profiling --bench profile_bench` with
-#      the bench thread pinned via `taskset -c <cpu>`.
-#   5. Walk `target/criterion/*/new/estimates.json` and emit:
-#        - <out>/linux-pinned-bench.log        — full bench stderr+stdout
-#        - <out>/linux-pinned-bench.json       — extracted medians/means/CIs
-#        - <out>/linux-pinned-bench.md         — paste-ready markdown
-#        - <out>/linux-pinned-bench-host.txt   — host fingerprint (CPU,
-#                                                kernel, glibc, rustc,
-#                                                governor used at run time)
-#   6. Restore the host state captured at step 1, regardless of how the
-#      run exits (success, bench fail, Ctrl-C).
+#   1. Save host state (per-CPU cpufreq governor, boost flag, SMT sibling
+#      online state) so the cleanup trap can restore it afterwards.
+#   2. Set the target CPU's governor (default cpu0) to "performance", turn
+#      off turbo/boost, and offline the SMT sibling so the bench thread has
+#      the physical core's L1 and L2 to itself.
+#   3. Stop noisy systemd services if present (snapd, packagekit,
+#      unattended-upgrades, cron).
+#   4. Run `cargo bench --features profiling --bench profile_bench`, pinned
+#      with `taskset -c <cpu>`.
+#   5. Read `target/criterion/*/new/estimates.json` and write:
+#        - <out>/linux-pinned-bench.log        — full bench output
+#        - <out>/linux-pinned-bench.json       — medians, means, CIs
+#        - <out>/linux-pinned-bench.md         — markdown summary
+#        - <out>/linux-pinned-bench-host.txt   — host details (CPU, kernel,
+#                                                glibc, rustc, governor)
+#   6. Restore the state saved in step 1, however the run ends (success,
+#      failure, or Ctrl-C).
 #
 # Usage:
 #   sudo ./snmalloc-rs/scripts/run-linux-pinned-bench.sh             # defaults
@@ -33,10 +28,9 @@
 #   sudo ./snmalloc-rs/scripts/run-linux-pinned-bench.sh --skip-setup    # bench only
 #   sudo ./snmalloc-rs/scripts/run-linux-pinned-bench.sh --dry-run       # print actions
 #
-# Why sudo: governor changes, boost flag toggling, and SMT sibling
-# offline/online all write to /sys files that require root. The cargo
-# build itself runs as the invoking user via `sudo -u` so the target
-# tree is owned correctly.
+# Needs sudo: changing the governor, the boost flag, and SMT sibling state
+# all write to /sys, which requires root. The cargo build runs as the
+# invoking user through `sudo -u`, so the target tree keeps its owner.
 #
 # Exit codes:
 #   0  bench completed and summary written
@@ -183,9 +177,8 @@ trap restore EXIT
 apply_setup() {
     log "applying perf-pinning setup (cpu=${CPU}, sibling=${SIBLING:-none}, boost=${BOOST_FILE:-none})"
 
-    # Set every cpu's governor to performance. We could just lock cpu${CPU}
-    # but neighbour cores ramping under load can still steal frequency
-    # budget on some platforms — safer to lock all.
+    # Set every cpu's governor, not just cpu${CPU}: on some platforms a
+    # neighbour core ramping up steals frequency budget from ours.
     for gov in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
         [[ -w "$gov" ]] || continue
         run "echo performance > ${gov}"
@@ -220,8 +213,8 @@ else
     log "--skip-setup: leaving host state as-is"
 fi
 
-# Sleep a beat so the governor + boost changes settle, then snapshot what
-# we *actually* ended up with.
+# Wait for the governor and boost changes to settle, then record what the
+# settings actually ended up as.
 sleep 1
 GOV_ACTUAL="$(cat "/sys/devices/system/cpu/cpu${CPU}/cpufreq/scaling_governor" 2>/dev/null || echo unknown)"
 FREQ_ACTUAL_KHZ="$(cat "/sys/devices/system/cpu/cpu${CPU}/cpufreq/scaling_cur_freq" 2>/dev/null || echo 0)"
@@ -263,9 +256,8 @@ log "wrote host fingerprint to ${HOST_TXT}"
 LOG_FILE="${OUT_DIR}/linux-pinned-bench.log"
 log "running bench (pinned to cpu${CPU}); log → ${LOG_FILE}"
 
-# Cargo runs as the invoking user. We pass through the bench's target
-# directory by using the workspace root as cwd so criterion writes to
-# the canonical target/criterion/ tree.
+# Cargo runs as the invoking user, from the workspace root, so criterion
+# writes to the usual target/criterion/ tree.
 # shellcheck disable=SC2054
 # (the commas in --preserve-env=HOME,PATH,CARGO_HOME,RUSTUP_HOME are part of
 #  one sudo flag value, not array separators — false positive.)
@@ -284,9 +276,9 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# Extract — walk target/criterion/{group}/{variant}/new/estimates.json and
-# emit a paste-ready summary + JSON. Use python3 because every glibc-modern
-# linux desktop ships it and jq parsing of nested estimate objects is awkward.
+# Extract: read target/criterion/{group}/{variant}/new/estimates.json and
+# write a summary plus JSON. Uses python3, which every modern Linux desktop
+# ships and which handles the nested estimate objects more easily than jq.
 # ---------------------------------------------------------------------------
 
 JSON_FILE="${OUT_DIR}/linux-pinned-bench.json"

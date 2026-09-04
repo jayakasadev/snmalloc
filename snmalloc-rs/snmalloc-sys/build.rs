@@ -59,14 +59,10 @@ struct BuildFeatures {
     lto: bool,
     notls: bool,
     win8compat: bool,
-    // Tiered stats.  `stats_basic` enables the BASIC counter tier
-    // (frontend + backend, target <= 2% overhead); `stats_full` adds
-    // the per-size-class + lifetime histograms.  The Cargo-feature
-    // wiring guarantees `stats-full` implies `stats-basic` (see
-    // snmalloc-sys/Cargo.toml `[features]`); we still mirror the
-    // implication here as a belt-and-braces guard so the CMake layer
-    // always sees a consistent BASIC=ON whenever FULL=ON, regardless
-    // of how the caller specified features.
+    // `stats_basic`: frontend + backend counters.
+    // `stats_full`: also per-size-class and lifetime histograms.
+    // Cargo already makes `stats-full` imply `stats-basic`; we still
+    // set BASIC=ON whenever FULL=ON so CMake stays consistent.
     stats_basic: bool,
     stats_full: bool,
     android_lld: bool,

@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: MIT
 //
-// Implementation of the FullAllocStats getter declared in
-// `src/snmalloc/global/stats_export.h`.
-//
-// This compilation unit is intentionally tiny: it only needs to see the
-// `Alloc::Config::Backend` accessors that also back the
-// `malloc-extensions.cc` and `rust.cc` stats getters.  No allocator
-// state is mutated; the call is a pure read.  All fields other than
-// `bytes_in_use` / `peak_bytes_in_use` are zeroed via `memset` first.
+// Implementation of `snmalloc_get_full_stats`, declared in
+// `src/snmalloc/global/stats_export.h`.  Read-only: mutates no allocator
+// state.
 
 #include "snmalloc/global/stats_export.h"
 
+#include "rust_config.h"
 #include "../snmalloc.h"
 
-// Lifetime histogram is only needed when both PROFILE (the producer)
-// and FULL (the snapshot consumer surface) are on.
+// SNMALLOC_PROFILE produces the lifetime histogram; SNMALLOC_STATS_FULL is
+// what exposes it here.  Both are required.
 #if defined(SNMALLOC_PROFILE) && defined(SNMALLOC_STATS_FULL)
 #  include "snmalloc/profile/lifetime_histogram.h"
 #endif
@@ -29,43 +25,30 @@ snmalloc_get_full_stats(struct snmalloc_full_stats* out)
   if (out == nullptr)
     return;
 
-  // Zero-fill first so every unpopulated field reads as zero -- and so
-  // the trailing `reserved[]` pool and future-version slots are
-  // guaranteed to be all-zero on older producers.
+  // Zero everything first so unpopulated fields, including unused
+  // `reserved[]` slots, read as zero.
   memset(out, 0, sizeof(*out));
 
   out->version = SNMALLOC_FULL_STATS_VERSION;
 
-  // Delegate to the existing StatsRange accounting, matching the
-  // semantics of `sn_rust_statistics` and `get_malloc_info_v1`.  These
-  // are static accessors on the active Config's backend; they read
-  // process-global atomic counters.
+  // Same `StatsRange` counters that `sn_rust_statistics` and
+  // `get_malloc_info_v1` report.
   out->bytes_in_use =
     static_cast<uint64_t>(Alloc::Config::Backend::get_current_usage());
   out->peak_bytes_in_use =
     static_cast<uint64_t>(Alloc::Config::Backend::get_peak_usage());
 
-  // Backend fragmentation.
-  //
-  // `bytes_mapped` reuses the same `StatsRange` accounting that drives
-  // `bytes_in_use`: snmalloc only ever has live mappings for memory it
-  // also has a backend reservation for, so the two figures are
-  // numerically identical at any instant.  The other two come from
-  // the `BackendFragCounters` pool that `CommitRange<PAL>` writes
-  // through on every `notify_using` / `notify_not_using`.
+  // `bytes_mapped` equals `bytes_in_use` because snmalloc only maps memory it
+  // also holds a backend reservation for.  The commit figures come from
+  // `BackendFragCounters`, which `CommitRange<PAL>` maintains.
   out->bytes_mapped = out->bytes_in_use;
   {
     auto frag = snmalloc::get_backend_frag_stats();
     out->bytes_committed = frag.bytes_committed;
     out->bytes_decommitted_to_os = frag.bytes_decommitted_to_os;
 
-    // Copy the LargeBuddyRange free-chunk histogram into the first
+    // The free-chunk histogram occupies the first
     // `SNMALLOC_FULL_STATS_FREECHUNK_BUCKETS` slots of `reserved[]`.
-    // This additive change bumps the wire-format version from 1 to 2.
-    // Consumers compiled against version 1 see `reserved[0..15]` as
-    // part of the opaque forward-compat block and ignore it -- the
-    // change does not disturb the layout of any previously-defined
-    // field above.
     static_assert(
       SNMALLOC_FULL_STATS_FREECHUNK_BUCKETS <=
         SNMALLOC_FULL_STATS_RESERVED_SLOTS,
@@ -80,22 +63,10 @@ snmalloc_get_full_stats(struct snmalloc_full_stats* out)
     }
   }
 
-  // Lifetime histogram.
-  //
-  // Bump-recorded on the dealloc path for sampled allocations whenever
-  // a sample completes its lifecycle.  Only meaningful when
-  // `SNMALLOC_PROFILE` is defined: without profile support, no sample
-  // ever fires so the histogram singleton is never touched and the
-  // field below stays at zero (consistent with the `memset` above).
-  // We still emit the loop under `#ifdef` so a non-profile build does
-  // not link against the singleton accessor.
+  // Lifetime histogram, filled in on the dealloc path of a sampled
+  // allocation.  Guarded so a non-profile build does not have to link the
+  // singleton accessor at all; those builds leave the field zero.
 #if defined(SNMALLOC_PROFILE) && defined(SNMALLOC_STATS_FULL)
-  // The lifetime histogram is part of the FULL tier surface.  We
-  // require SNMALLOC_PROFILE for the bucket bumps themselves to happen
-  // (profile/record.h gates the increment site), but in BASIC builds
-  // we additionally skip even the snapshot read here so callers
-  // observe a fully zero `lifetime_buckets_ns[]` array and the BASIC
-  // build pays nothing for this surface.
   {
     auto& hist = snmalloc::profile::LifetimeHistogram::get();
     static_assert(
@@ -109,22 +80,12 @@ snmalloc_get_full_stats(struct snmalloc_full_stats* out)
 #endif
 
 #ifdef SNMALLOC_STATS_BASIC
-  // Frontend stats aggregation, gated on SNMALLOC_STATS_BASIC.  The
-  // per-class histogram aggregation is nested inside the FULL guard
-  // below so the BASIC tier does not iterate the
-  // `size_class_stats_global()` array nor read per-allocator
-  // `sc_stats` blocks (the latter does not exist in the BASIC
-  // build at all -- the field is `#ifdef`'d out of the
-  // `Allocator` struct in `corealloc.h`).
+  // Sum the counters of every allocator still in the pool, then add the
+  // process-global aggregators, which hold the counters of threads that have
+  // already exited.
   //
-  // Sum the per-thread `FrontendStats` blocks across every live
-  // allocator in the pool, then add the process-global drain
-  // aggregator (populated at thread teardown by `Allocator::flush`).
-  // Live allocators publish their counters non-atomically on the
-  // owning thread; the cross-thread read here observes a slightly
-  // stale view, which is fine for an observability snapshot.  The
-  // teardown drain uses relaxed atomics so terminated-thread
-  // contributions are exact.
+  // The per-class arrays only exist in a FULL build, so their aggregation is
+  // nested under the FULL guard below.
   {
     FrontendStats agg{};
 #  ifdef SNMALLOC_STATS_FULL
@@ -134,11 +95,9 @@ snmalloc_get_full_stats(struct snmalloc_full_stats* out)
     for (AllocT* a = AllocPool<Alloc::Config>::iterate(); a != nullptr;
          a = AllocPool<Alloc::Config>::iterate(a))
     {
-      // Non-atomic read against a per-thread `stats` block.  We may
-      // observe a torn 64-bit increment on 32-bit platforms, but on
-      // 64-bit hosts (the ones this allocator targets) word-sized
-      // loads are atomic at the hardware level.  Either way the
-      // snapshot is best-effort; alignment is to the consumer.
+      // Reading another thread's counters without synchronisation, so the
+      // values may be slightly stale, and on a 32-bit host a 64-bit counter
+      // could be read torn.  The snapshot is best-effort either way.
       agg.accumulate(a->alloc_stats.frontend);
 #  ifdef SNMALLOC_STATS_FULL
       sc_agg.accumulate(a->alloc_stats.sizeclass);
@@ -149,34 +108,16 @@ snmalloc_get_full_stats(struct snmalloc_full_stats* out)
     size_class_stats_global().snapshot_into(sc_agg);
 #  endif
 
-    // Decode the packed combined-alloc counter back into the public
-    // `fast_path_allocs` / `slow_path_allocs` fields so the
-    // FullAllocStats wire format is unchanged.
-    //   total = (packed & PACKED_ALLOCS_TOTAL_MASK)  // cumulative allocs
-    //   slow  = (packed >> PACKED_ALLOCS_SLOW_SHIFT) // slow-path calls
-    //   fast  = total - slow                         // implied
-    const uint64_t packed = agg.packed_allocs;
-    const uint64_t slow = packed >> FrontendStats::PACKED_ALLOCS_SLOW_SHIFT;
-    const uint64_t total = packed & FrontendStats::PACKED_ALLOCS_TOTAL_MASK;
-    out->fast_path_allocs = total - slow;
-    out->slow_path_allocs = slow;
+    out->fast_path_allocs = agg.fast_path_allocs();
+    out->slow_path_allocs = agg.slow_path_allocs;
     out->fast_path_deallocs = agg.fast_path_deallocs;
     out->remote_deallocs = agg.remote_deallocs;
     out->message_queue_drains = agg.message_queue_drains;
     out->cross_thread_messages_received = agg.cross_thread_messages_received;
 
 #  ifdef SNMALLOC_STATS_FULL
-    // Copy the per-class arrays into the FFI struct.
-    // `NUM_SMALL_SIZECLASSES` is statically <= the FFI slot count
-    // (`SNMALLOC_FULL_STATS_SIZECLASS_SLOTS = 64`); the static
-    // assert below makes that contract explicit.  Slots past
-    // `NUM_SMALL_SIZECLASSES` stay zero (left clear by the
-    // `memset` at the top of this function).
-    //
-    // In BASIC builds these arrays are left at zero (per the `memset`
-    // above), preserving the FFI wire format so existing consumers
-    // parsing `total_live_bytes_by_class` etc. continue to compile and
-    // link.  Their values are simply all-zero in the BASIC tier.
+    // Copy the per-class arrays out.  Slots past `NUM_SMALL_SIZECLASSES` are
+    // left zero by the `memset` above.
     static_assert(
       NUM_SMALL_SIZECLASSES <= SNMALLOC_FULL_STATS_SIZECLASS_SLOTS,
       "Per-class histogram has fewer FFI slots than snmalloc's "
@@ -184,26 +125,15 @@ snmalloc_get_full_stats(struct snmalloc_full_stats* out)
       "to keep the FullAllocStats wire format wide enough.");
     for (size_t i = 0; i < NUM_SMALL_SIZECLASSES; i++)
     {
-      // `total_live_bytes` is no longer maintained on the hot path; derive it
-      // from `live_count * sizeclass_to_size` -- every object in a small
-      // sizeclass has the same size, so the product is exact.  Removing the
-      // per-alloc `live_bytes` store halves the FULL-tier per-class hot-path
-      // cost (one store instead of two).
+      // Live bytes are not tracked on the hot path.  Every object in a small
+      // sizeclass has the same size, so the product below is exact.
       out->total_live_bytes_by_class[i] = sc_agg.live_count[i] *
         sizeclass_to_size(static_cast<smallsizeclass_t>(i));
       out->total_live_count_by_class[i] = sc_agg.live_count[i];
-      // `cumulative_alloc` is no longer maintained on the hot path;
-      // derive it here from the invariant
-      //   cumulative_alloc = live_count + cumulative_dealloc.
-      // The per-thread `sc_stats.cumulative_alloc[i]` field is
-      // left at zero by every alloc/dealloc; this expression
-      // collapses to `live + dealloc` and produces the exact same
-      // value the old explicit counter would have held (a tiny
-      // amount of drift is possible between a producer fast-path
-      // alloc and a concurrent reader if the alloc bumped
-      // `live_count` but the snapshot read both fields in the
-      // opposite order -- but this is the same race the old
-      // explicit field had, just shifted).
+      // Cumulative allocations are not tracked on the hot path either; they
+      // follow from `live_count + cumulative_dealloc`.  A concurrent producer
+      // can leave the two summands momentarily out of step, so the derived
+      // total can be off by a few.
       out->cumulative_alloc_by_class[i] =
         sc_agg.live_count[i] + sc_agg.cumulative_dealloc[i];
       out->cumulative_dealloc_by_class[i] = sc_agg.cumulative_dealloc[i];

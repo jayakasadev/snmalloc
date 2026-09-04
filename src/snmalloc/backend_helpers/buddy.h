@@ -5,12 +5,8 @@
 namespace snmalloc
 {
   /**
-   * Default no-op histogram hook for `Buddy`.  Whenever a free block is
-   * inserted into or removed from the buddy allocator's per-bucket
-   * cache/tree, the buddy invokes `Histogram::on_add(size_bits)` /
-   * `Histogram::on_remove(size_bits)`.  The default specialisation is
-   * empty so callers (e.g. `SmallBuddyRange`) that do not want to track
-   * a histogram pay zero overhead -- the inlined no-op compiles away.
+   * Default `Histogram` hook for `Buddy`: does nothing, so callers that do not
+   * want free-chunk counts (e.g. `SmallBuddyRange`) pay nothing.
    */
   struct BuddyNoHistogram
   {
@@ -27,12 +23,9 @@ namespace snmalloc
    * The allocator can handle blocks between inclusive MIN_SIZE_BITS and
    * exclusive MAX_SIZE_BITS.
    *
-   * `Histogram` is a free-chunk-count callback hook with two static
-   * methods (`on_add(size_bits)` / `on_remove(size_bits)`) invoked
-   * whenever the per-bucket cache/tree population changes by one.  The
-   * default `BuddyNoHistogram` is a pair of no-ops; `LargeBuddyRange`
-   * substitutes a process-global atomic histogram so callers can report
-   * a log2-bucketed view of free chunks.
+   * `Histogram` is notified whenever the number of free blocks in a bucket
+   * changes by one, via `on_add(size_bits)` / `on_remove(size_bits)`.
+   * `size_bits` is an absolute log2 size, not a bucket index.
    */
   template<
     typename Rep,
@@ -102,18 +95,15 @@ namespace snmalloc
           if (!Rep::can_consolidate(addr, size))
             return false;
 
-          // The buddy is about to be merged with `addr` into one bigger
-          // block; give the representation a chance to reconcile any
-          // policy-specific per-node state first.  See
-          // `BuddyChunkRep::on_consolidate` for why this matters.
+          // `buddy` is about to disappear into a merged block, so let the
+          // representation reconcile its per-node state first.  Must happen at
+          // the pre-merge `size`.
           Rep::on_consolidate(buddy, size);
 
           e = entries[idx].tree.remove_min();
-          // One free block leaves the system at this bucket: either the
-          // matched cache slot is overwritten with the tree's minimum
-          // (so the tree shrinks by one) or, if the tree was already
-          // empty, `remove_min` returns `Rep::null` and the slot
-          // becomes null.  Both branches net to -1 entry at `idx`.
+          // Net effect on this bucket is -1 block either way: the cache slot
+          // is refilled from the tree, or the tree was empty and the slot
+          // becomes null.
           Histogram::on_remove(MIN_SIZE_BITS + idx);
           return true;
         }
@@ -132,7 +122,7 @@ namespace snmalloc
       if (!Rep::can_consolidate(addr, size))
         return false;
 
-      // See the matching comment on the cache-slot branch above.
+      // As on the cache-slot branch above.
       Rep::on_consolidate(buddy, size);
 
       entries[idx].tree.remove_path(path);
@@ -153,13 +143,11 @@ namespace snmalloc
      * consolidated block that is MAX_SIZE_BITS big, and hence too large for
      * this allocator.
      *
-     * If `landed_size_bits_out` is non-null and the block is successfully
-     * added (i.e. this returns `Rep::null`), `*landed_size_bits_out` is set
-     * to the absolute log2 size-bucket the block actually came to rest in,
-     * which can differ from `next_pow2_bits(size)` since the block may
-     * consolidate with its buddy any number of times first.  It is left
-     * unset on the "too large for this allocator" path, and defaults to
-     * `nullptr`, which costs nothing extra.
+     * If `landed_size_bits_out` is non-null and the block was added (i.e. this
+     * returned `Rep::null`), it receives the absolute log2 size the block came
+     * to rest at.  That can be larger than `next_pow2_bits(size)`, because the
+     * block may consolidate with its buddy several times on the way in.  It is
+     * left untouched on the "too large" path.
      */
     typename Rep::Contents add_block(
       typename Rep::Contents addr,
@@ -170,18 +158,11 @@ namespace snmalloc
 
       if (remove_buddy(addr, size))
       {
-        // `remove_buddy` already reconciled the *other* half's (the
-        // buddy's) decommitted state via `Rep::on_consolidate` before
-        // removing it.  `addr` itself -- the block passed in here -- is
-        // the other half of this same merge, and needs exactly the same
-        // reconciliation: it may carry its own stale `DECOMMITTED_BIT`
-        // from whatever it was doing before this call, and the merged
-        // node that results (`align_down(addr, size * 2)` below, which
-        // is `addr`'s own value whenever `addr` happens to be the lower
-        // of the two addresses) inherits whichever of the two flags
-        // ends up attached to that address, unless it is normalised
-        // here first.  Must run at the *original* `size` -- that is the
-        // granularity `addr`'s flag (if any) was actually set at.
+        // `remove_buddy` reconciled the other half of this merge; `addr` is
+        // this half and needs the same treatment, because the merged node
+        // takes its per-node state from whichever address it ends up at.  Must
+        // run at the original `size`, which is the granularity `addr`'s own
+        // state was recorded at.
         Rep::on_consolidate(addr, size);
 
         // Add to next level cache
@@ -206,8 +187,6 @@ namespace snmalloc
         if (Rep::equal(Rep::null, e))
         {
           e = addr;
-          // One new free block enters the system at this bucket via
-          // the inline cache.
           Histogram::on_add(MIN_SIZE_BITS + idx);
           if (landed_size_bits_out != nullptr)
             *landed_size_bits_out = MIN_SIZE_BITS + idx;
@@ -218,8 +197,6 @@ namespace snmalloc
       auto path = entries[idx].tree.get_root_path();
       entries[idx].tree.find(path, addr);
       entries[idx].tree.insert_path(path, addr);
-      // One new free block enters the system at this bucket via the
-      // red-black tree (cache slots were all full).
       Histogram::on_add(MIN_SIZE_BITS + idx);
       if (landed_size_bits_out != nullptr)
         *landed_size_bits_out = MIN_SIZE_BITS + idx;
@@ -251,10 +228,6 @@ namespace snmalloc
       if (addr != Rep::null)
       {
         validate_block(addr, size);
-        // One free block leaves the system at this bucket -- either
-        // popped directly from the tree (when `tree.remove_min` was
-        // non-null) or selected from a cache slot via the swap loop
-        // above.  Either way, the net population at `idx` falls by 1.
         Histogram::on_remove(MIN_SIZE_BITS + idx);
         return addr;
       }
@@ -273,31 +246,10 @@ namespace snmalloc
 
       auto second = Rep::offset(bigger, size);
 
-      // `bigger` is about to be split into two independently-tracked
-      // nodes (`bigger`, now half its former size, and `second`).  Give
-      // the representation a chance to propagate any policy-specific
-      // per-node state from the whole onto the new half before the split
-      // takes effect.  In particular, `BuddyChunkRep` uses this to copy
-      // `bigger`'s decommitted flag onto `second`: the two halves were
-      // physically one committed-or-decommitted unit an instant ago, but
-      // `second` is a distinct pagemap entry whose own flag bits are
-      // otherwise whatever was left over from whenever that address was
-      // last independently a tree/cache node -- almost certainly stale
-      // and unrelated to `bigger`'s actual current state.  Without this,
-      // `second` could sit in the cache reporting the wrong commit state
-      // entirely (in either direction): falsely "committed" while
-      // actually still decommitted memory (a later sweep would then skip
-      // ever decommitting it, silently leaking RSS), or falsely
-      // "decommitted" while actually fully resident (a later sweep would
-      // then skip calling `notify_not_using` on already-decommitted
-      // memory that was never actually released, again just skipping
-      // work -- but the first, unnoticed direction is the one that
-      // matters: a *second* real decommit call from a future sweep
-      // landing on memory a stale flag incorrectly reported as
-      // "not yet decommitted", when it had genuinely already been
-      // released by an earlier pass, which is exactly the scenario that
-      // produced a `SIGBUS`/`SIGSEGV` crash during development of the
-      // decay sweep this hook exists for).
+      // `bigger` is about to become two separately-tracked nodes: `bigger` at
+      // half its former size, and `second`.  Let the representation copy any
+      // per-node state onto `second`, whose own state is otherwise left over
+      // from the last time that address was a node and so is stale.
       Rep::on_split(bigger, second, size);
 
       // Split large block
@@ -306,11 +258,8 @@ namespace snmalloc
     }
 
     /**
-     * Number of size buckets this allocator manages, i.e. the number of
-     * entries in the `entries` array.  Exposed so callers that keep
-     * parallel per-bucket bookkeeping (indexed the same way `to_index`
-     * indexes `entries`) can size their own array to match without
-     * duplicating `MAX_SIZE_BITS - MIN_SIZE_BITS` at the call site.
+     * Number of size buckets.  Callers keeping their own per-bucket array can
+     * use this to size it, and index it the same way `to_index` does.
      */
     static constexpr size_t bucket_count()
     {
@@ -318,15 +267,11 @@ namespace snmalloc
     }
 
     /**
-     * Visit every block currently cached at bucket `idx` (both the inline
-     * `cache` slots and the red-black tree), calling `f(addr)` once per
-     * block.  Read-only: does not remove, insert or otherwise alter the
-     * bucket's contents or the tree's shape.  `idx` uses the same indexing
-     * as `to_index` -- i.e. `idx = size_bits - MIN_SIZE_BITS`.
+     * Call `f(addr)` once for every free block in bucket `idx`, covering both
+     * the cache slots and the tree.  `idx` is `size_bits - MIN_SIZE_BITS`.
      *
-     * Intended for callers that need to inspect (not mutate) the free set
-     * at a given bucket, e.g. a time-based decommit sweep that only wants
-     * to touch buckets whose bookkeeping says they have gone idle.
+     * `f` must not add or remove blocks; this walk assumes the bucket is not
+     * modified while it runs.
      */
     template<typename F>
     void for_each_in_bucket(size_t idx, F f)

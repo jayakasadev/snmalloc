@@ -1,13 +1,12 @@
 load("@rules_cc//cc:defs.bzl", "cc_library")
 
-# NB: SNMALLOC_STATS / SNMALLOC_STATS_BASIC are intentionally OFF here to match
-# the CMake default (all stats tiers default OFF). Forcing BASIC on crashed
-# consumers that use snmalloc as the global allocator: the per-thread
-# AllocStats counters fault in `on_remote_dealloc` during thread teardown
-# (reproduced on Linux/arm64 under Tokio). The heap-profiling path uses
-# SNMALLOC_PROFILE (the Sampler), which is independent of the stats tiers, so
-# leaving stats off does not affect profiling. A consumer that wants the stats
-# counters can add the define on its own target.
+# SNMALLOC_STATS / SNMALLOC_STATS_BASIC are OFF here, matching the CMake
+# default. Do not turn them on globally: the per-thread AllocStats counters can
+# fault during thread teardown when snmalloc is the global allocator. A
+# consumer that wants them can add the define to its own target.
+#
+# Heap profiling uses SNMALLOC_PROFILE, which is independent of the stats
+# tiers, so leaving stats off does not affect it.
 _COMMON_DEFINES = [
     "SNMALLOC_CHECK_LOADS=false",
     "SNMALLOC_PAGEID=false",

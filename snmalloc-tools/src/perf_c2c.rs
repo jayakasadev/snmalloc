@@ -2,7 +2,7 @@
 //!
 //! `perf c2c` ("cache-to-cache") reports HITM events — loads that
 //! were served from a *modified* line in another core's cache — and
-//! groups them by cache line.  The `--stdio` rendering is a series
+//! groups them by cache line. The `--stdio` rendering is a series
 //! of human-readable tables; the one we need is the
 //! **"Shared Data Cache Line Table"**, which has one row per
 //! contended line.
@@ -10,17 +10,17 @@
 //! Each row in that table starts with an index/record number, then a
 //! batch of integer columns (HITM count, local/remote breakdown,
 //! load counts), then a hexadecimal cache-line virtual address, then
-//! the producing/consuming code-location strings.  The exact column
+//! the producing/consuming code-location strings. The exact column
 //! count varies between perf releases; the reliable invariants are:
 //!
 //! - the row's first whitespace-separated token is a record index
-//!   that parses as decimal,
+//!  that parses as decimal,
 //! - the *last* `0x`-prefixed hexadecimal token on the line is the
-//!   cache-line virtual address, and
+//!  cache-line virtual address, and
 //! - at least one of the integer columns before the address is the
-//!   total HITM count (we use the largest integer column on the row,
-//!   which empirically lines up with the "Tot Hitm" field across the
-//!   perf versions we've sampled).
+//!  total HITM count (we use the largest integer column on the row,
+//!  which empirically lines up with the "Tot Hitm" field across the
+//!  perf versions we've sampled).
 //!
 //! Sources lines (the per-cacheline detail rows that follow each
 //! cache-line summary row) carry the consumer-side IPs and PIDs:
@@ -30,7 +30,7 @@
 //! ```
 //!
 //! We extract `(ip, pid)` tuples from those lines and attach them to
-//! the most recently parsed cache-line record.  Lines that don't
+//! the most recently parsed cache-line record. Lines that don't
 //! match either shape are ignored.
 
 use std::fs;
@@ -57,7 +57,7 @@ pub struct C2cSource {
     pub pid: u32,
 }
 
-/// Parse the full text of a `perf c2c report --stdio` dump.  Malformed
+/// Parse the full text of a `perf c2c report --stdio` dump. Malformed
 /// rows are skipped; an entirely unrecognised file yields an empty
 /// vector rather than an error so callers can degrade gracefully.
 pub fn parse_str(input: &str) -> Vec<C2cLine> {
@@ -67,12 +67,6 @@ pub fn parse_str(input: &str) -> Vec<C2cLine> {
     for raw in input.lines() {
         let line = raw.trim_end();
 
-        // The Shared Data Cache Line Table is preceded by a header
-        // banner that contains the phrase "Shared Data Cache Line"
-        // (case-sensitive in every perf release we've seen).  Use
-        // that as the gate so we don't try to parse stray hex tokens
-        // from unrelated sections (the Load Latency table also has
-        // hex addresses, but we don't want them).
         if !in_table {
             if line.contains("Shared Data Cache Line") {
                 in_table = true;
@@ -80,13 +74,6 @@ pub fn parse_str(input: &str) -> Vec<C2cLine> {
             continue;
         }
 
-        // A blank line by itself doesn't end the table — perf emits
-        // spacer rows inside the rendering.  Pure banner rules
-        // (`===`) inside the table are *also* ignored: they appear
-        // both immediately after the section title and as decorative
-        // separators between sub-tables.  We stop the table only on
-        // the next "Table" or "Report" header that comes with
-        // text, never on a pure rule.
         let trimmed = line.trim_start();
         if trimmed.contains("Table")
             && !trimmed.contains("Shared Data Cache Line")
@@ -97,11 +84,7 @@ pub fn parse_str(input: &str) -> Vec<C2cLine> {
             continue;
         }
 
-        // Skip dividers (`----`), column headers, and decorative rows.
         if trimmed.starts_with('#') || trimmed.starts_with('-') || trimmed.starts_with('=') {
-            // Detail rows in some perf versions are prefixed with
-            // `--------`; treat those as sources rather than dividers
-            // if they contain a `Pid` and `ip` substring.
             if trimmed.contains("Pid ") && trimmed.contains("ip ") {
                 if let Some(last) = out.last_mut() {
                     if let Some(src) = parse_source_line(trimmed) {
@@ -116,8 +99,6 @@ pub fn parse_str(input: &str) -> Vec<C2cLine> {
             continue;
         }
 
-        // Try a summary row first (has a trailing 0x... cacheline
-        // address).  If that fails, try a source row.
         if let Some(record) = parse_summary_row(trimmed) {
             out.push(record);
         } else if let Some(src) = parse_source_line(trimmed) {
@@ -149,24 +130,14 @@ pub fn parse_path<P: AsRef<Path>>(path: P) -> Result<Vec<C2cLine>> {
 /// Returns `None` if the row doesn't contain a `0x...` hex token,
 /// which is the cheapest sentinel for "this isn't a summary row".
 fn parse_summary_row(line: &str) -> Option<C2cLine> {
-    // Find the last 0x-prefixed token; that's the cacheline addr.
     let cacheline_addr = line
         .split_whitespace()
         .rev()
         .find_map(parse_hex_prefixed)?;
 
-    // Collect every decimal integer column that appears *before* the
-    // address.  The HITM count is the largest such integer in every
-    // perf release we sampled — empirically the Tot Hitm column
-    // dominates the smaller per-source breakdown columns.  Using
-    // "largest" rather than a positional index keeps the parser
-    // tolerant of perf-version drift in column ordering.
     let mut max_int: u64 = 0;
     for tok in line.split_whitespace() {
         if tok.starts_with("0x") || tok.starts_with("0X") {
-            // Stop once we hit the cacheline address; the symbol/dso
-            // tokens after it can contain digits we don't want to
-            // count.
             break;
         }
         if let Ok(n) = tok.parse::<u64>() {
@@ -183,7 +154,7 @@ fn parse_summary_row(line: &str) -> Option<C2cLine> {
     })
 }
 
-/// Parse one detail row.  Detail rows carry `Pid <N>` and `ip 0x...`
+/// Parse one detail row. Detail rows carry `Pid <N>` and `ip 0x...`
 /// (or `ip: 0x...`) substrings somewhere on the line.
 fn parse_source_line(line: &str) -> Option<C2cSource> {
     let pid = find_after_keyword(line, "Pid")?;
@@ -264,8 +235,6 @@ mod tests {
 
     #[test]
     fn ignores_input_without_table_banner() {
-        // No "Shared Data Cache Line" banner -> nothing parsed even
-        // if there are hex tokens floating around.
         let input = "some random output\n  100 200 0xdeadbeef\n";
         assert!(parse_str(input).is_empty());
     }

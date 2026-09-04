@@ -1,47 +1,27 @@
 // SPDX-License-Identifier: MIT
 //
-// Heap profiler -- streaming broadcast primitive.
+// Heap profiler -- streaming broadcast to sample subscribers.
 //
-// Distinct from `sampled_list.h` (the lock-free list of currently-live
-// sampled allocations).  `AllocationSampleList` is a multi-subscriber
-// notification primitive: every successful `record_alloc` fans out an
-// invocation to each registered handler, so a process can observe every
-// sampled alloc as it happens in addition to (or instead of) consuming
-// snapshots from `SamplerGlobals::list()` later.
+// Not to be confused with `sampled_list.h`, which holds the live samples
+// themselves. This is a notification registry: every sampled allocation is
+// handed to each registered handler as it happens, instead of consumers
+// having to poll snapshots.
 //
-// Modelled on tcmalloc's `MallocExtension::SetSampleHandler` (a single
-// registered C function pointer receiving each sampled alloc event in real
-// time), but supporting up to K=4 simultaneous subscribers without dynamic
-// allocation.
+// Subscribers live in a fixed array of atomic function pointers, so nothing
+// here allocates. Registering fails once all slots are taken.
 //
-// Storage: a fixed-size std::atomic<Callback> slot array (K = 4).  Simpler
-// than an intrusive linked list (no allocation, no tombstones, no ABA
-// tagging) and matches the realistic subscriber count in a heap profiler.
-// The cost is that register() may fail with `kNoFreeSlot` if all K slots
-// are occupied; the caller surfaces that as the FFI's "already registered"
-// error code.
+// Requirements on a handler:
+//   - Must be `noexcept`; an escaping exception is undefined behaviour.
+//   - Must not allocate through snmalloc, which would re-enter the alloc
+//     path. This is not enforced, but the call site in `record.h` holds the
+//     sampler's ReentrancyGuard, so an allocating handler short-circuits
+//     instead of looping forever.
+//   - Must return promptly: it runs on the allocating thread, inline with
+//     the allocation.
 //
-// Concurrency contract:
-//   - register / unregister are lock-free (single CAS on a slot).  They
-//     MAY race with broadcast(); broadcast tolerates a slot transitioning
-//     to null mid-fan-out by checking each load.
-//   - broadcast() loads each slot and invokes any non-null handler.  A
-//     handler registered after broadcast has started may or may not be
-//     observed -- best-effort streaming semantics.
-//   - Handler invariants (REQUIRED of the caller):
-//       * Must be marked `noexcept` (any exception escaping is UB).
-//       * Must NOT allocate via snmalloc (would re-enter the alloc path).
-//       * Must complete promptly: the handler runs on the allocating
-//         thread, inline with the alloc hot path's slow arm.
-//     The reentrancy ban is not enforced mechanically, but the call site
-//     in `record.h` runs inside the Sampler's `ReentrancyGuard` scope, so
-//     a handler that does allocate short-circuits on re-entry rather than
-//     infinite-looping.
-//
-// This file is purely additive and has no SNMALLOC_PROFILE gating: it is
-// safe to include from any TU.  The call site in `record.h` does the
-// gating, and the FFI wiring in `override/rust.cc` gates with
-// SNMALLOC_PROFILE.
+// Registering and unregistering are lock-free and may run concurrently with
+// a broadcast, which re-reads each slot as it goes. A handler registered
+// during a broadcast may or may not be called by it.
 
 #pragma once
 
@@ -55,30 +35,21 @@
 namespace snmalloc::profile
 {
   /**
-   * Callback signature for streaming sample subscribers.  Invoked once per
-   * sampled allocation, on the allocating thread, inside the Sampler slow
-   * path's reentrancy scope.  See file-level docs for the contract.
+   * A streaming subscriber. Called once per sampled allocation, on the
+   * allocating thread; see the file header for what it may do.
    */
   using AllocationSampleCallback = void (*)(const SampledAlloc&) noexcept;
 
   /**
-   * Multi-subscriber broadcast primitive for streaming-mode profiling.
-   *
-   * Fixed-K storage (K = kMaxSubscribers) of atomic function pointers.
-   * register/unregister are single-CAS lock-free; broadcast is a tight
-   * relaxed loop over the slots.
+   * Registry of streaming subscribers.
    */
   class AllocationSampleList
   {
   public:
-    /// Maximum number of concurrent subscribers.  Four is comfortably
-    /// above realistic usage (typically zero or one in a real heap
-    /// profiler); larger values would not be useful and would add
-    /// fan-out overhead to the alloc slow path.
+    /// Subscriber limit. Every slot is read on each broadcast, and real
+    /// consumers number zero or one.
     static constexpr size_t kMaxSubscribers = 4;
 
-    /// Sentinel returned by register_handler / unregister_handler when
-    /// the operation cannot complete.
     static constexpr int kOk = 0;
     static constexpr int kNoFreeSlot = -1;
     static constexpr int kNotRegistered = -1;
@@ -88,9 +59,8 @@ namespace snmalloc::profile
     AllocationSampleList& operator=(const AllocationSampleList&) = delete;
 
     /**
-     * Process-wide singleton accessor.  One broadcaster per process so
-     * the C FFI `sn_rust_profile_streaming_start` / `_stop` and the
-     * `record_alloc` call site refer to the same registry.
+     * The one registry per process, shared by the alloc hook and the FFI
+     * that registers handlers.
      */
     static AllocationSampleList& global() noexcept
     {
@@ -99,11 +69,8 @@ namespace snmalloc::profile
     }
 
     /**
-     * Register `cb` as a streaming subscriber.  Returns `kOk` on success
-     * or `kNoFreeSlot` if all K slots are already in use.
-     *
-     * `nullptr` is rejected (would be indistinguishable from an empty
-     * slot when broadcast iterates).
+     * Add `cb` as a subscriber. Returns `kOk`, or `kNoFreeSlot` if every
+     * slot is in use. `nullptr` is rejected: an empty slot holds null.
      */
     int register_handler(AllocationSampleCallback cb) noexcept
     {
@@ -126,9 +93,8 @@ namespace snmalloc::profile
     }
 
     /**
-     * Remove `cb` from the subscriber set.  Returns `kOk` if a matching
-     * slot was found and cleared, or `kNotRegistered` if `cb` is not
-     * currently registered.
+     * Remove `cb`. Returns `kOk`, or `kNotRegistered` if it was not
+     * subscribed.
      */
     int unregister_handler(AllocationSampleCallback cb) noexcept
     {
@@ -151,14 +117,8 @@ namespace snmalloc::profile
     }
 
     /**
-     * Fan-out a sampled-allocation event to every currently-registered
-     * subscriber.  Each non-null slot is invoked exactly once in
-     * (unspecified) slot order.  A null slot encountered mid-iteration
-     * (because of a concurrent unregister) is simply skipped.
-     *
-     * The fast path -- zero subscribers -- is one relaxed load per slot.
-     * On typical profile builds with no streaming consumer this is well
-     * under a cache miss and falls inside the Sampler slow-path budget.
+     * Hand `sample` to every subscriber, once each, in unspecified order. A
+     * slot cleared by a concurrent unregister is skipped.
      */
     void broadcast(const SampledAlloc& sample) const noexcept
     {
@@ -173,9 +133,7 @@ namespace snmalloc::profile
     }
 
     /**
-     * Test/diagnostic helper: number of currently-registered subscribers.
-     * Counted with relaxed loads; intended for assertions, not for
-     * branching on the hot path.
+     * Number of subscribers. For diagnostics, not for branching on.
      */
     [[nodiscard]] size_t subscriber_count() const noexcept
     {
@@ -189,9 +147,8 @@ namespace snmalloc::profile
     }
 
     /**
-     * Test-only: clear every registered subscriber.  Not safe to call
-     * concurrently with broadcast/register/unregister; intended for
-     * unit-test teardown between scenarios.
+     * Test-only: drop every subscriber. Not safe to run alongside
+     * broadcast, register or unregister.
      */
     void clear_all() noexcept
     {

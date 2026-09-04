@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: MIT
 //
-// Heap profiler -- global lock-free intrusive list of currently-sampled
-// allocations.
+// Heap profiler -- lock-free list of currently-sampled allocations.
 //
-// Design:
-//   - Singly-linked intrusive Treiber stack on `head_`.
-//   - Tombstone bit packed into the low bit of `SampledAlloc::next`
-//     (which is the same word read by traversers, so liveness + link
-//     come from a single atomic load -- no torn read).
-//   - Removal is two phases:
-//       (1) CAS the tombstone bit on `node->next` (linearisation point).
-//       (2) Best-effort physical unlink via a linear scan.
-//     If (2) loses a race, the node lingers as a tombstoned skip in the
-//     list; the next snapshot or remove pass reaps it. No reclamation
-//     ordering needed because node memory is owned by the NodePool, not
-//     by the list.
-//   - Push appends at head with a release CAS.
+// An intrusive Treiber stack. Liveness and the next link share one word
+// (`SampledAlloc::next`, tombstone in the low bit), so a reader gets both
+// from a single atomic load.
+//
+// Removal has two steps: CAS the tombstone bit in, which is the point at
+// which the node counts as gone, then try to unlink it physically. Losing
+// that second race is harmless -- readers skip tombstoned nodes and a later
+// pass reaps them. Node memory belongs to the NodePool, so the list needs no
+// deferred reclamation.
 
 #pragma once
 
@@ -31,13 +26,11 @@ namespace snmalloc::profile
    * Lock-free intrusive list of SampledAlloc nodes.
    *
    * Invariants:
-   *   - A node is on the list iff at some point a push() linked it AND
-   *     no successful tombstone CAS has since fired on its `next` field.
-   *   - `next` low bit = tombstone marker. SampledAlloc is cache-line
-   *     aligned, so the low bit of any node pointer is always free.
-   *   - Readers tolerate concurrent push/remove. push() may or may not
-   *     be visible to an in-flight snapshot; remove() (tombstone CAS) is
-   *     visible to any snapshot that acquire-loads `next` after it.
+   *   - A node counts as on the list from the `push` that linked it until a
+   *     tombstone CAS succeeds on its `next` field.
+   *   - Readers tolerate concurrent push and remove: a push may or may not
+   *     be seen by a snapshot already in flight, while a tombstone is seen
+   *     by any snapshot that acquire-loads `next` after it.
    */
   class SampledList
   {
@@ -64,11 +57,8 @@ namespace snmalloc::profile
     SampledList& operator=(const SampledList&) = delete;
 
     /**
-     * Publish a freshly-acquired node on the list.
-     *
-     * Wait-free in the absence of contention; lock-free under contention.
-     * On return, any snapshot that acquire-loads `head_` after this call
-     * sees `node` with its fully-initialised payload (release CAS).
+     * Publish a freshly-acquired node. On return, any snapshot that
+     * acquire-loads the head sees the node with its payload fully written.
      */
     void push(SampledAlloc* node) noexcept
     {
@@ -88,18 +78,17 @@ namespace snmalloc::profile
     }
 
     /**
-     * Mark a node as removed. Lock-free. Safe to call from any thread,
-     * including one that did not push the node (cross-thread dealloc).
+     * Mark a node as removed. Safe from any thread, including one that did
+     * not push it, as happens on a cross-thread free.
      *
-     * Returns true if this call performed the tombstone transition,
-     * false if the node was already tombstoned by someone else.
+     * Returns true if this call was the one that tombstoned the node.
      */
     bool remove(SampledAlloc* node) noexcept
     {
       if (node == nullptr)
         return false;
 
-      // Step 1: tombstone CAS -- linearisation point.
+      // The node counts as removed once this CAS lands.
       uintptr_t cur = node->next.load(std::memory_order_relaxed);
       for (;;)
       {
@@ -113,19 +102,16 @@ namespace snmalloc::profile
           break;
       }
 
-      // Step 2: best-effort physical unlink. Failure is fine; tombstoned
-      // nodes are skipped by the snapshot reader.
+      // Best-effort: readers skip tombstoned nodes if this fails.
       try_unlink(node);
       return true;
     }
 
     /**
-     * Walk the list and invoke `fn(node)` for every non-tombstoned node.
-     * Returns the count of live nodes visited.
+     * Call `fn(node)` for every live node and return how many there were.
      *
-     * Tolerates concurrent push (may or may not see the new node) and
-     * concurrent remove (skips tombstoned). The reader must NOT call
-     * remove() during the walk -- snapshots are read-only.
+     * Runs safely alongside concurrent push and remove. `fn` must not call
+     * `remove`: a snapshot is read-only.
      */
     template<typename F>
     size_t snapshot(F&& fn) const noexcept
@@ -145,15 +131,15 @@ namespace snmalloc::profile
       return live;
     }
 
-    /// Snapshot helper that just counts live nodes. Used by tests.
+    /// Test-only: count of live nodes.
     [[nodiscard]] size_t debug_count() const noexcept
     {
       return snapshot([](SampledAlloc*) {});
     }
 
-    /// Test-only: empty the list of all (live + tombstoned) nodes, returning
-    /// each one to the caller via `fn(node)` so the caller can return it to
-    /// the node pool. Not safe to call concurrently with push/remove/snapshot.
+    /// Test-only: empty the list, handing every node, live or tombstoned, to
+    /// `fn` so the caller can return it to the pool. Not safe to run
+    /// alongside push, remove or snapshot.
     template<typename F>
     void debug_drain(F&& fn) noexcept
     {
@@ -169,48 +155,43 @@ namespace snmalloc::profile
 
   private:
     /**
-     * Walk the list searching for `node`; CAS predecessor's next past it.
-     * Best-effort: on a lost race the node remains tombstoned and the next
-     * walk will reap it.
+     * Point `node`'s predecessor past it. Best-effort: if a race is lost the
+     * node stays tombstoned and a later walk reaps it.
      */
     void try_unlink(SampledAlloc* node) noexcept
     {
+      // Strip node's own tombstone bit to get its successor.
       uintptr_t node_next = node->next.load(std::memory_order_acquire);
-      // `node_next` carries node's tombstone bit; the successor pointer
-      // is whatever next field pointed at when we tombstoned it.
       SampledAlloc* succ = untag(node_next);
 
-      // Special-case: node at head.
+      // The node may itself be the head.
       SampledAlloc* h = head_.load(std::memory_order_acquire);
       if (h == node)
       {
         if (head_.compare_exchange_strong(
               h, succ, std::memory_order_release, std::memory_order_relaxed))
           return;
-        // Lost race -- fall through to scan.
+        // Lost the race; fall through to the scan.
       }
 
-      // Linear search from current head.
       SampledAlloc* prev = head_.load(std::memory_order_acquire);
       while (prev != nullptr)
       {
         if (prev == node)
-          return; // node still at head; another snapshot/remove may handle.
+          return; // Back at the head; leave it to a later pass.
         uintptr_t pn = prev->next.load(std::memory_order_acquire);
         if (is_tombstoned(pn))
         {
-          // Skip tombstoned predecessor; its eventual unlink will splice
-          // anything attached to it.
+          // Unlinking a tombstoned predecessor will splice past whatever is
+          // attached to it, so skip it here.
           prev = untag(pn);
           continue;
         }
         SampledAlloc* nxt = untag(pn);
         if (nxt == node)
         {
-          // CAS prev->next from "points to node, not tombstoned"
-          // to "points to succ, not tombstoned". The desired value is
-          // tag(succ, false) regardless of node's tombstone bit
-          // (the tombstone bit on prev->next belongs to prev, not node).
+          // Both values are untagged: the tombstone bit in `prev->next`
+          // belongs to `prev`, not to the node being unlinked.
           uintptr_t expected = tag(node, false);
           uintptr_t desired = tag(succ, false);
           prev->next.compare_exchange_strong(

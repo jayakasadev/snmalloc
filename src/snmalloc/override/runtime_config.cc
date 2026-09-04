@@ -1,26 +1,11 @@
 // SPDX-License-Identifier: MIT
 //
-// C ABI shims for the runtime tunables.  The
-// implementation is intentionally tiny -- each function is a
-// one-line passthrough to the `snmalloc::RuntimeConfig` singleton in
-// `src/snmalloc/global/runtime_config.h`.  Symbols are exported
-// unconditionally (independent of the `SNMALLOC_PROFILE` /
-// `SNMALLOC_STATS` flags) because runtime tunables are useful in
-// every build configuration -- the sampling-rate knob remains a
-// no-op when the profiler is compiled out, but the decay-rate and
-// local-cache caps are independent of profiling.
+// C ABI for the runtime tunables in `src/snmalloc/global/runtime_config.h`.
+// Each function is a passthrough to `snmalloc::RuntimeConfig`.
 //
-// The sample-interval setter additionally mirrors the value into
-// `snmalloc::profile::Sampler::set_sampling_rate` so the profiler's
-// existing global picks it up without any consumer in profile/* having
-// to learn about `RuntimeConfig`.  This keeps the sampler hot-path
-// unchanged: it still reads its own `SamplerGlobals::sampling_rate()`
-// atomic on the slow path, just now seeded from `RuntimeConfig` at
-// every set point.
-//
-// All getters are safe to call from any thread at any point in the
-// process lifetime, including before the first allocation; see the
-// `RuntimeConfig` header for the lazy-init contract.
+// These symbols are exported in every build configuration, whatever the
+// SNMALLOC_PROFILE and SNMALLOC_STATS settings, so callers do not have to
+// probe for them.  Safe to call from any thread at any time.
 
 #include "snmalloc/global/runtime_config.h"
 
@@ -42,13 +27,9 @@ extern "C" SNMALLOC_EXPORT void snmalloc_set_sample_interval(uint64_t bytes)
 {
   RuntimeConfig::set_sample_interval_bytes(bytes);
 #ifdef SNMALLOC_PROFILE
-  // Mirror into the profiler's globals so existing slow-path readers
-  // (which only consult `SamplerGlobals::sampling_rate()`) observe the
-  // new value without needing to learn about `RuntimeConfig`.  In
-  // non-profile builds the sampler is compiled out entirely; the
-  // tunable still round-trips through `RuntimeConfig` so callers can
-  // pre-seed a value that takes effect when the binary is rebuilt
-  // with profiling on.
+  // The sampler reads its own global rather than `RuntimeConfig`, so it has
+  // to be updated too.  Without profiling, the value is still stored in
+  // `RuntimeConfig` and simply has no effect.
   snmalloc::profile::Sampler::set_sampling_rate(static_cast<size_t>(bytes));
 #endif
 }

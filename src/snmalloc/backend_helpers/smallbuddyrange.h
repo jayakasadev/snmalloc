@@ -149,11 +149,9 @@ namespace snmalloc
     }
 
     /**
-     * Called by `Buddy::remove_buddy` immediately before a node is
-     * merged away into a bigger block.  `SmallBuddyRange` has no
-     * decommit policy of its own (small in-place-stored free chunks are
-     * never individually decommitted), so there is no per-node state to
-     * reconcile here.
+     * Called by `Buddy::remove_buddy` before a node is merged into a bigger
+     * block.  Nothing to do: these free chunks are never individually
+     * decommitted, so they carry no per-node state.
      */
     static void on_consolidate(Contents k, size_t size)
     {
@@ -161,9 +159,8 @@ namespace snmalloc
     }
 
     /**
-     * Called by `Buddy::remove_block` immediately before a block is split
-     * into two independently-tracked halves.  Same rationale as
-     * `on_consolidate`: no decommit policy here, so nothing to propagate.
+     * Called by `Buddy::remove_block` before a block is split in two.  Nothing
+     * to propagate, for the same reason as `on_consolidate`.
      */
     static void on_split(Contents whole, Contents second, size_t size)
     {

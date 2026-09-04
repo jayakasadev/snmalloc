@@ -16,11 +16,9 @@ namespace snmalloc
     {
       using ContainsParent<ParentRange>::parent;
 
-      // Cache-line pad to eliminate false-sharing.  Both counters are
-      // bumped on every successful `alloc_range`; without padding they
-      // share a cache line and `peak_usage` is also CAS-loaded from the
-      // same line that `current_usage` was just written to, costing
-      // core-to-core line invalidations.
+      // One cache line each: both are touched on every successful
+      // `alloc_range`, so sharing a line would cause false sharing between
+      // threads.
       alignas(64) static inline stl::Atomic<size_t> current_usage{};
       alignas(64) static inline stl::Atomic<size_t> peak_usage{};
 

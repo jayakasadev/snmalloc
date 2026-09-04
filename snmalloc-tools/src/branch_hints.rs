@@ -3,7 +3,7 @@
 //!
 //! The sidecar is a flat JSON array of `{file, line, kind}` objects;
 //! `kind` is either `"LIKELY"` or `"UNLIKELY"` and corresponds to the
-//! `SNMALLOC_LIKELY` / `SNMALLOC_UNLIKELY` macro flavours.  See the
+//! `SNMALLOC_LIKELY` / `SNMALLOC_UNLIKELY` macro flavours. See the
 //! script's docstring for the canonical schema.
 
 use std::collections::HashMap;
@@ -14,7 +14,7 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
 /// Direction tag emitted by `SNMALLOC_LIKELY` / `SNMALLOC_UNLIKELY`
-/// hint sites.  Mirrors the `"kind"` field of the JSON sidecar; the
+/// hint sites. Mirrors the `"kind"` field of the JSON sidecar; the
 /// rename attribute keeps the wire format upper-case while the Rust
 /// variants stay idiomatic CamelCase.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,7 +31,7 @@ pub enum HintKind {
 ///
 /// `file` paths are repo-relative POSIX (e.g.
 /// `"src/snmalloc/mem/corealloc.h"`), exactly as the dumper emits
-/// them.  `line` is 1-based, matching the macro's source location.
+/// them. `line` is 1-based, matching the macro's source location.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct BranchHint {
     pub file: String,
@@ -54,7 +54,7 @@ impl BranchHintIndex {
     /// Parse a `branch_hints.json` payload from a raw string.
     ///
     /// Returns an error for malformed JSON or for any entry whose
-    /// `kind` field is neither `"LIKELY"` nor `"UNLIKELY"`.  Empty
+    /// `kind` field is neither `"LIKELY"` nor `"UNLIKELY"`. Empty
     /// arrays are accepted and yield an empty index.
     pub fn from_str(s: &str) -> Result<Self> {
         let hints: Vec<BranchHint> = serde_json::from_str(s)
@@ -93,9 +93,9 @@ impl BranchHintIndex {
         self.hints.is_empty()
     }
 
-    /// Look up a hint by `(file, line)`.  Returns `None` when the
-    /// location is not in the inventory (i.e. not an annotated hint
-    /// site).  Both repo-relative and absolute paths are accepted at
+    /// Look up a hint by `(file, line)`. Returns `None` when the
+    /// location isn't in the inventory (i.e. not an annotated hint
+    /// site). Both repo-relative and absolute paths are accepted at
     /// the caller's discretion — the lookup just compares against the
     /// stored string verbatim, so callers should normalise paths if
     /// they have a choice.

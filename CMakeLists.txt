@@ -33,28 +33,18 @@ option(SNMALLOC_ENABLE_FUZZING "Enable fuzzing instrumentation tests" OFF)
 option(SNMALLOC_USE_SELF_VENDORED_STL "Avoid using system STL" OFF)
 option(SNMALLOC_COVERAGE "Build with clang source-based coverage instrumentation" OFF)
 option(SNMALLOC_PROFILE "Build with heap profiling support" OFF)
-# Allocator stats, split into BASIC / FULL tiers.
+# Allocator stats, in two tiers:
+#   BASIC -- frontend fast/slow path counters, backend commit/decommit,
+#            largebuddy free-chunk histogram.
+#   FULL  -- BASIC plus per-size-class and lifetime histograms.
 #
-# `SNMALLOC_STATS` is preserved as a backwards-compatible alias that
-# activates `SNMALLOC_STATS_BASIC` (matches the production-default
-# tier).  Consumers wanting the per-size-class histogram + lifetime
-# histogram opt in to `SNMALLOC_STATS_FULL`, which also implicitly
-# enables `SNMALLOC_STATS_BASIC` (the BASIC counters are a subset of
-# the FULL surface).
+# `SNMALLOC_STATS` is an alias for `SNMALLOC_STATS_BASIC`.
+# `SNMALLOC_STATS_FULL` also enables BASIC.
 #
-# Tier overhead targets:
-#   BASIC -- frontend fast/slow path counters + backend
-#            commit/decommit + largebuddy free-chunk histogram.
-#            Target <= 2% overhead vs OFF.  Production default.
-#   FULL  -- BASIC plus per-size-class histogram and lifetime
-#            histogram.  Target <= 20% overhead.  Opt-in for
-#            debugging.
-#
-# Off by default so release builds compile to identical code (no
-# new symbols, no new struct fields, no increment sites).
+# Both are off by default, so a release build compiles no stats code.
 option(SNMALLOC_STATS "Backwards-compatible alias for SNMALLOC_STATS_BASIC" OFF)
-option(SNMALLOC_STATS_BASIC "Enable basic frontend + backend stats (<= 2% overhead)" OFF)
-option(SNMALLOC_STATS_FULL "Enable full stats incl. per-sizeclass + lifetime histograms (<= 20% overhead)" OFF)
+option(SNMALLOC_STATS_BASIC "Enable basic frontend + backend stats" OFF)
+option(SNMALLOC_STATS_FULL "Enable full stats incl. per-sizeclass + lifetime histograms" OFF)
 
 # Tier resolution: FULL implies BASIC; legacy SNMALLOC_STATS implies BASIC.
 if (SNMALLOC_STATS_FULL)
@@ -63,11 +53,10 @@ endif()
 if (SNMALLOC_STATS AND NOT SNMALLOC_STATS_BASIC AND NOT SNMALLOC_STATS_FULL)
   set(SNMALLOC_STATS_BASIC ON CACHE BOOL "Enable basic frontend + backend stats" FORCE)
 endif()
-# Profile-guided optimization plumbing. The option itself is consumed by
-# cmake/snmalloc_pgo.cmake (included further down, once the snmalloc
-# target has been declared) so all targets in the build inherit the
-# correct -fprofile-{generate,use} flags. See cmake/snmalloc_pgo.cmake
-# and scripts/run-pgo-build.sh for the full two-stage workflow.
+# Profile-guided optimization. cmake/snmalloc_pgo.cmake (included below)
+# reads this option and applies the -fprofile-{generate,use} flags to
+# every target. See that file and scripts/run-pgo-build.sh for the
+# two-stage workflow.
 # Options that apply only if we're not building the header-only library
 cmake_dependent_option(SNMALLOC_RUST_SUPPORT "Build static library for rust" OFF "NOT SNMALLOC_HEADER_ONLY_LIBRARY" OFF)
 cmake_dependent_option(SNMALLOC_RUST_LIBC_API "Include libc API in the rust library" OFF "SNMALLOC_RUST_SUPPORT" OFF)
@@ -131,9 +120,8 @@ if (SNMALLOC_COVERAGE)
   add_link_options(-fprofile-instr-generate -fcoverage-mapping)
 endif()
 
-# Profile-guided optimization. Must come before any add_library/add_executable
-# so the generate-stage instrumentation and use-stage layout decisions are
-# applied to every object in the build.
+# Profile-guided optimization. Must come before any add_library or
+# add_executable so every object in the build gets the PGO flags.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/snmalloc_pgo.cmake)
 
 if(MSVC AND SNMALLOC_STATIC_LIBRARY AND (SNMALLOC_STATIC_LIBRARY_PREFIX STREQUAL ""))
@@ -499,9 +487,8 @@ add_as_define(SNMALLOC_QEMU_WORKAROUND)
 add_as_define(SNMALLOC_TRACING)
 add_as_define(SNMALLOC_PROFILE)
 add_as_define(SNMALLOC_STATS)
-# Tiered stats.  BASIC is implied by SNMALLOC_STATS (resolved above),
-# so the existing SNMALLOC_STATS=ON pathway is preserved.  FULL is
-# fully additive: enabling it also enables BASIC.
+# Tiered stats.  Resolved above: SNMALLOC_STATS implies BASIC, and FULL
+# also enables BASIC.
 add_as_define(SNMALLOC_STATS_BASIC)
 add_as_define(SNMALLOC_STATS_FULL)
 add_as_define(SNMALLOC_CI_BUILD)
@@ -814,26 +801,18 @@ if(NOT SNMALLOC_HEADER_ONLY_LIBRARY)
   set(MALLOC src/snmalloc/override/malloc.cc)
   set(NEW src/snmalloc/override/new.cc)
   set(MEMCPY src/snmalloc/override/memcpy.cc)
-  # stats_export.cc carries the `snmalloc_get_full_stats` C ABI symbol
-  # consumed by the Rust binding (and by any other C/C++ consumer of
-  # the libsnmalloc shims).  Wired into both the Rust static library
-  # targets and the libc shim so the symbol ships alongside the rest
-  # of the export surface on Linux/macOS.
+  # The next three files carry C ABI symbols that both the Rust shim and
+  # the libc shim link in, so they are present in every build flavour.
+  #
+  # stats_export.cc -- `snmalloc_get_full_stats`.
   set(STATS_EXPORT src/snmalloc/override/stats_export.cc)
-  # runtime_config.cc carries the C ABI shims
-  # (`snmalloc_{set,get}_sample_interval` / `_decay_rate` /
-  # `_max_local_cache`) backing `snmalloc::RuntimeConfig`.  Linked in
-  # alongside stats_export.cc into both the Rust shim and the libc
-  # shim so the tunables are available in every build flavour, with
-  # or without `SNMALLOC_PROFILE` / `SNMALLOC_STATS`.
+  # runtime_config.cc -- `snmalloc_{set,get}_sample_interval` /
+  # `_decay_rate` / `_max_local_cache`, backing `snmalloc::RuntimeConfig`.
   set(RUNTIME_CONFIG src/snmalloc/override/runtime_config.cc)
-  # stats_dump.cc carries the `snmalloc_dump_stats_to_buffer` C ABI
-  # plus the `snmalloc::dump_stats(FILE*)` /
-  # `snmalloc::dump_stats_to_string(std::string&)` C++ overloads.
-  # Pure formatter over `snmalloc_get_full_stats`; ships alongside the
-  # rest of the export surface in every build flavour so consumers
-  # always have a text dump available regardless of which
-  # SNMALLOC_STATS / SNMALLOC_PROFILE combination they compiled.
+  # stats_dump.cc -- `snmalloc_dump_stats_to_buffer`, plus the C++
+  # overloads `snmalloc::dump_stats(FILE*)` and
+  # `snmalloc::dump_stats_to_string(std::string&)`.  Formats the output
+  # of `snmalloc_get_full_stats`.
   set(STATS_DUMP src/snmalloc/override/stats_dump.cc)
   set(RUST src/snmalloc/override/rust.cc ${STATS_EXPORT} ${RUNTIME_CONFIG} ${STATS_DUMP})
 
@@ -1031,17 +1010,14 @@ install(EXPORT snmallocConfig
   DESTINATION "share/snmalloc"
 )
 
-# Branch-hint inventory sidecar.
+# Branch-hint inventory.
 #
-# Emits a JSON map of every SNMALLOC_LIKELY(...) / SNMALLOC_UNLIKELY(...)
-# call site in src/snmalloc/. snmalloc-tools consumes this to convert raw
-# branch-miss IPs from `perf record -e branch-misses` into semantic "this
-# hint was inverted" findings.
+# Writes a JSON list of every SNMALLOC_LIKELY / SNMALLOC_UNLIKELY call
+# site in src/snmalloc/. snmalloc-tools uses it to turn branch-miss
+# addresses from `perf record -e branch-misses` into named hint sites.
 #
-# Kept as a stand-alone target (not wired into the main library build) so
-# that a missing Python interpreter never blocks ordinary builds. CMake's
-# FindPython3 is tried optionally; if not found we skip the target with a
-# status message rather than failing configuration.
+# This is a stand-alone target, not part of the library build, so a
+# missing Python interpreter skips it instead of failing the build.
 set(SNMALLOC_BRANCH_HINTS_JSON "${CMAKE_BINARY_DIR}/snmalloc_branch_hints.json")
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if (Python3_Interpreter_FOUND)
@@ -1058,9 +1034,8 @@ if (Python3_Interpreter_FOUND)
     VERBATIM)
   add_custom_target(branch_hints_inventory
     DEPENDS ${SNMALLOC_BRANCH_HINTS_JSON})
-  # Best-effort install. The sidecar is small and harmless when present, and
-  # downstream tooling (snmalloc-tools, snmalloc-rs build.rs) looks for it
-  # under share/snmalloc/.
+  # Optional install: snmalloc-tools and snmalloc-rs build.rs look for the
+  # file under share/snmalloc/.
   install(FILES ${SNMALLOC_BRANCH_HINTS_JSON}
     DESTINATION share/snmalloc
     OPTIONAL)

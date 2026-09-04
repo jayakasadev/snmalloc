@@ -1,7 +1,4 @@
-//! `snmalloc-tools` — a library facade over the modules used by the
-//! CLI binary in `src/main.rs`.  Exposing them as a library crate
-//! lets the integration tests in `tests/integration.rs` exercise the
-//! parsers and joiner directly, without re-running the binary.
+//! Parsers and joiners used by the `snmalloc-tools` CLI.
 
 pub mod branch_hints;
 pub mod joiner;

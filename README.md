@@ -54,47 +54,40 @@ A more comprehensive write up is in [docs/security](./docs/security/README.md).
 
 ## Heap Profiling
 
-snmalloc ships with an opt-in, low-overhead **statistical heap profiler**.
-When enabled at build time, the allocator captures a Poisson-distributed
-sample of every allocation with its call stack, suitable for offline
-analysis with the same tooling (flamegraphs, pprof) commonly used for
-CPU profiles.
+snmalloc has an opt-in **statistical heap profiler**. When enabled at
+build time, it records a random sample of allocations together with
+their call stacks, for offline analysis with the usual flamegraph and
+pprof tools.
 
 ### Enabling at build time
 
-The profiler is gated behind a single CMake option, off by default:
+The profiler is off by default. Turn it on with one CMake option:
 
 ```sh
 cmake -B build -DSNMALLOC_PROFILE=ON
 cmake --build build
 ```
 
-With `SNMALLOC_PROFILE=OFF` (the default) every profiling code path is
-compiled out — the sampler countdown, the per-allocation branch, and
-the FFI export bodies all degrade to empty stubs. There is **no**
-runtime cost for builds that do not opt in.
+With `SNMALLOC_PROFILE=OFF` every profiling code path is compiled out.
 
 ### What it samples
 
-Each allocation has an independent probability of being recorded,
-governed by a single tunable: the *mean sampling interval*, expressed
-in bytes. The default is **524 288 bytes (512 KiB)**, meaning the
-sampler captures roughly one allocation per 512 KiB of total request
-volume. Per-sample weights are unbiased Poisson estimators, so summing
-`weight` across the snapshot yields an unbiased estimate of total bytes
-requested (or, scaled by `allocated_size / requested_size`, of total
-bytes the allocator actually handed back).
+Each allocation may be recorded, with a probability set by the *mean
+sampling interval* in bytes. The default is 524288 bytes (512 KiB), so
+roughly one allocation per 512 KiB requested is recorded. Sample weights
+are unbiased Poisson estimators: summing `weight` across a snapshot
+estimates total bytes requested. Scale by
+`allocated_size / requested_size` to estimate bytes the allocator
+actually handed back.
 
-The sampling rate can be adjusted at runtime: lowering it (e.g. to
-64 KiB) gives higher resolution and ~1.5% throughput overhead;
-raising it (e.g. to 1 MiB) reduces overhead further at the cost of
-fidelity. See `docs/profile-weight.md` for guidance on choosing a rate
-for your workload.
+You can change the interval at runtime. A smaller interval (say 64 KiB)
+gives more detail and costs more; a larger one (say 1 MiB) gives less
+detail and costs less. Measure your own workload to pick a value.
 
 ### C ABI for embedding
 
-The C++ build exposes a small set of `extern "C"` symbols for
-embedders that want to drive the profiler from a non-Rust host:
+The C++ build exposes a few `extern "C"` symbols so you can drive the
+profiler from a non-Rust host:
 
 | Symbol | Purpose |
 | ------ | ------- |
@@ -104,66 +97,59 @@ embedders that want to drive the profiler from a non-Rust host:
 | `sn_rust_profile_snapshot_begin` / `_count` / `_get` / `_end` | RAII-style enumeration of currently-live sampled allocations. |
 | `sn_rust_profile_streaming_start` / `_stop` | Register a `void(*)(const SnRustProfileRawSample*)` callback that receives every sample as it occurs. |
 
-Each `SnRustProfileRawSample` carries a `kind` byte (`SN_RUST_PROFILE_KIND_ALLOC` /
-`SN_RUST_PROFILE_KIND_RESIZE`) that tells streaming consumers whether the
-broadcast describes a fresh sampled allocation or an in-place realloc that
-updated the size of an already-sampled allocation. Resize events carry the
-post-resize `requested_size` / `allocated_size` and preserve the original
-sample's stack and Poisson weight; the sampler is not re-rolled on resize.
-Out-of-place realloc (alloc + memcpy + dealloc) is reported via the
-existing alloc and dealloc paths -- there is no synthetic Resize event for
-it. Snapshot mode always reports `kind == ALLOC`; the persisted slot is
-updated in place but its kind tag is not re-stamped.
+Every `SnRustProfileRawSample` has a `kind` byte:
 
-These are the same exports the Rust crate calls into; see
-`src/snmalloc/override/rust.cc` for the full ABI surface and
-`src/snmalloc/override/rust.h` for the header layout.
+- `SN_RUST_PROFILE_KIND_ALLOC` — a newly sampled allocation.
+- `SN_RUST_PROFILE_KIND_RESIZE` — an in-place `realloc` changed the size
+  of an already-sampled allocation. The event carries the new
+  `requested_size` / `allocated_size` and keeps the original stack and
+  weight.
+
+An out-of-place `realloc` shows up as a normal alloc plus a dealloc.
+Snapshots always report `kind == ALLOC`.
+
+The Rust crate calls these same exports. See
+`src/snmalloc/override/rust.cc` and `src/snmalloc/override/rust.h`.
 
 ### Rust crate
 
-For Rust applications, the [`snmalloc-rs`](snmalloc-rs/README.md) crate
-provides a fully safe wrapper around the C ABI: an RAII snapshot type
-([`HeapProfile`](snmalloc-rs/src/profile.rs)), an RAII streaming
-session ([`ProfilingSession`](snmalloc-rs/src/streaming.rs)), and an
-env-var-driven initializer
-([`SnMalloc::init_profiling_from_env`](snmalloc-rs/src/config.rs)) that
-lets operators turn profiling on at the command line without
-recompiling. See [snmalloc-rs/README.md](snmalloc-rs/README.md#heap-profiling)
-for the full Rust API and code samples.
+The [`snmalloc-rs`](snmalloc-rs/README.md) crate wraps the C ABI safely:
+a snapshot type ([`HeapProfile`](snmalloc-rs/src/profile.rs)), a
+streaming session ([`ProfilingSession`](snmalloc-rs/src/streaming.rs)),
+and an environment-variable initializer
+([`SnMalloc::init_profiling_from_env`](snmalloc-rs/src/config.rs)) for
+turning profiling on without recompiling. See
+[snmalloc-rs/README.md](snmalloc-rs/README.md#heap-profiling) for the
+API and examples.
 
 ### Output formats
 
-Two viewer formats are supported out of the box from the Rust crate:
+The Rust crate writes two formats:
 
-- **Folded / collapsed flame-graph format** — one line per unique
-  stack, summed weights, consumable by Brendan Gregg's
-  [`flamegraph.pl`](https://github.com/brendangregg/FlameGraph), the
-  pure-Rust [`inferno-flamegraph`](https://github.com/jonhoo/inferno),
-  and the [Speedscope](https://www.speedscope.app/) viewer (via its
-  "Brendan Gregg's collapsed stack format" importer).
-- **Google `pprof` Profile protobuf** — consumable by `go tool pprof`,
+- **Folded (collapsed) stacks** — one line per unique stack with summed
+  weights. Read by Brendan Gregg's
+  [`flamegraph.pl`](https://github.com/brendangregg/FlameGraph),
+  [`inferno-flamegraph`](https://github.com/jonhoo/inferno), and
+  [Speedscope](https://www.speedscope.app/).
+- **Google `pprof` protobuf** — read by `go tool pprof`,
   [Pyroscope](https://pyroscope.io/), [Polar Signals
-  Cloud](https://www.polarsignals.com/), [Parca](https://www.parca.dev/),
-  and the Datadog continuous profiler. Emitted with two sample axes
-  (`alloc_objects`/count and `alloc_space`/bytes).
+  Cloud](https://www.polarsignals.com/), and
+  [Parca](https://www.parca.dev/). Emitted with two sample axes,
+  `alloc_objects` (count) and `alloc_space` (bytes).
 
-### Overhead
+### Measuring overhead
 
-At the default 512 KiB sampling rate, the profiler adds **<1% throughput
-overhead** on the criterion micro-benchmark suite shipped in
+To measure the profiler's cost on your machine, run the criterion suite
+in
 [`snmalloc-rs/benches/profile_bench.rs`](snmalloc-rs/benches/profile_bench.rs).
-The bench measures three
-configurations — `profile-off`, `profile-on-inactive`, and
-`profile-on-active` — and verifies that even the *active* configuration
-stays within the 1% budget on the standard sizes. Builds with
-`SNMALLOC_PROFILE=OFF` are bit-for-bit identical on the hot path to
-those without any profiling code at all.
+It compares three configurations: `profile-off`, `profile-on-inactive`,
+and `profile-on-active`.
 
 ### Further reading
 
-- See [PMU profiling](docs/profiling-pmu.md) for cache-miss,
-  false-sharing, and branch-hint attribution recipes using `perf` on
-  Linux and Instruments on macOS.
+- [PMU profiling](docs/profiling-pmu.md) — attributing cache misses,
+  false sharing, and branch-hint misses using `perf` on Linux and
+  Instruments on macOS.
 
 # Contributing
 

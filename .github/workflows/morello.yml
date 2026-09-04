@@ -1,9 +1,8 @@
 name: snmalloc CI for Morello
 
 on:
-  # Auto triggers (push / pull_request) removed on the
-  # jayakasadev/snmalloc fork to save CI costs.  Re-enable upstream
-  # or run manually from the Actions tab.
+  # Push and pull_request triggers removed on this fork to save CI cost.
+  # Run manually from the Actions tab.
   workflow_dispatch:
     inputs:
       bootenv_label:

@@ -1,16 +1,12 @@
 # Bazel build file for the `snmalloc-rs` crate.
 #
-# Multiple `rust_library` variants are exposed, each corresponding to a
-# meaningful Cargo feature combination.  Downstream Bazel consumers depend
-# on whichever variant matches their feature requirements; there is no
-# Bazel equivalent of `cargo --features` so the matrix is materialised as
-# separate targets.
+# Bazel has no equivalent of `cargo --features`, so each useful Cargo feature
+# combination is a separate `rust_library` target. Depend on the one that
+# matches your needs.
 #
-# Tests under `tests/` are sliced into two groups: profiling-gated tests
-# build against `:snmalloc_rs_profiling`; the rest build against the
-# default `:snmalloc_rs`.  Benches under `benches/` are not exposed (the
-# Criterion harness pulls in dev-deps the Bazel target graph does not
-# yet model).
+# Tests under `tests/` build against `:snmalloc_rs_profiling` if they need the
+# `profiling` feature, and against `:snmalloc_rs` otherwise. Benches are not
+# exposed: the Criterion harness needs dev-deps this build file does not model.
 
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load(":defs.bzl", "snmalloc_rs_profiling_library")
@@ -24,11 +20,9 @@ _CRATE_SRCS = glob(
     allow_empty = False,
 )
 
-# Exported so downstream consumers' `snmalloc_rs_profiling_library`
-# instantiations (defs.bzl) can reference this repo's sources via a
-# `Label(...)`-anchored, fully qualified filegroup — see defs.bzl for why a
-# bare glob() in a macro won't do (it would resolve against the CALLER's
-# package instead of this one).
+# Exported so that `snmalloc_rs_profiling_library` (defs.bzl) can reference
+# this repo's sources through a fully qualified `Label(...)`. A bare glob()
+# inside the macro would resolve against the caller's package instead.
 filegroup(
     name = "lib_srcs",
     srcs = _CRATE_SRCS,
@@ -45,42 +39,33 @@ rust_library(
     ],
 )
 
-# Profiling-enabled build (Cargo feature `profiling`), bound to THIS repo's
-# own `@crates` (dev-only scope, see MODULE.bazel) for this repo's own
-# tests/CI. Downstream consumers cannot depend on this target directly
-# (`@crates` isn't visible to them) — they call `snmalloc_rs_profiling_library`
-# in defs.bzl instead, bound to their own crate universe. Raw frame
-# addresses are emitted as 16-hex-digit pointers; see
-# `:snmalloc_rs_profiling_symbolicated` below for the variant that
-# resolves them into function/file/line via `backtrace`.
+# Profiling build (Cargo feature `profiling`), for this repo's own tests and
+# CI. It binds this repo's `@crates`, which downstream consumers cannot see
+# (see MODULE.bazel); they call `snmalloc_rs_profiling_library` from defs.bzl
+# with their own crate universe instead.
+#
+# Frames are emitted as 16-hex-digit addresses. For resolved names, see
+# `:snmalloc_rs_profiling_symbolicated` below.
 snmalloc_rs_profiling_library(
     name = "snmalloc_rs_profiling",
     crate_features = ["profiling"],
     flate2_dep = "@crates//:flate2",
 )
 
-# Profiling + symbolicate build (Cargo features `profiling`,
-# `symbolicate`), bound to THIS repo's own `@crates` — same caveat as
-# `:snmalloc_rs_profiling` above; downstream consumers call
-# `snmalloc_rs_profiling_library` in defs.bzl instead. Same C archive as
-# `:snmalloc_rs_profiling` (the symbolicator is purely Rust-side) but
-# additionally pulls in `backtrace` so `HeapProfile::write_flamegraph` and
-# `HeapProfile::write_pprof_gz` resolve raw frame addresses into
-# function/file/line at dump time.
+# Profiling + symbolicate build (Cargo features `profiling`, `symbolicate`).
+# Same `@crates` caveat as `:snmalloc_rs_profiling` above. Same C archive too,
+# since the symbolicator is Rust-side only, plus `backtrace` so
+# `HeapProfile::write_flamegraph` and `write_pprof_gz` resolve frame addresses
+# to function/file/line at dump time.
 #
-# Use this instead of `:snmalloc_rs_profiling` when:
-#   * the downstream binary will serve pprof bodies to a UI that
-#     cannot symbolicate externally (Grafana Pyroscope, Polar Signals,
-#     internal dashboards, `go tool pprof -http=:8080 -`), OR
-#   * operators are capturing one-off heap profiles by hand and would
-#     otherwise have to `atos -o <bin> -l <load_base> <addr>` for
-#     every frame.
+# Prefer this over `:snmalloc_rs_profiling` when the binary serves pprof to a
+# UI that cannot symbolicate (Grafana Pyroscope, Polar Signals,
+# `go tool pprof -http=:8080 -`), or when operators would otherwise run
+# `atos -o <bin> -l <load_base> <addr>` on every frame.
 #
-# Cost: `backtrace` pulls `addr2line` + `gimli` + `object` transitively
-# (~500 kB live set at startup, parses the binary's debug info on
-# first use).  If the consumer binary already links those crates for
-# any other reason (panic backtraces, tracing-error, etc.) the
-# incremental cost is near zero.
+# Cost: `backtrace` pulls in `addr2line`, `gimli`, and `object`, and parses
+# the binary's debug info on first use. Near zero if the binary already links
+# those crates (panic backtraces, tracing-error, and so on).
 snmalloc_rs_profiling_library(
     name = "snmalloc_rs_profiling_symbolicated",
     crate_features = [
@@ -91,22 +76,15 @@ snmalloc_rs_profiling_library(
     flate2_dep = "@crates//:flate2",
 )
 
-# Profile-enabled build without the `profiling` Cargo feature (no flate2).
+# Profile-enabled build without the `profiling` Cargo feature, and so without
+# flate2. Use this from downstream Bazel modules, which cannot resolve
+# `@crates//:flate2` and therefore cannot use `:snmalloc_rs_profiling`.
 #
-# Same Rust source as `:snmalloc_rs` but binds the `:snmalloc_sys_profiling`
-# C archive (SNMALLOC_PROFILE=ON, so the `sn_rust_profile_*` extern decls
-# resolve).  The Cargo `profiling` feature is intentionally NOT enabled —
-# `snapshot()`, `write_flamegraph()`, and `init_profiling_from_env()` are
-# unconditional in the wrapper crate.  `write_pprof_gz` is gated behind the
-# Cargo feature and therefore not available on this variant.
-#
-# Why this exists: `:snmalloc_rs_profiling` depends on `@crates//:flate2`
-# wired through this module's `crate_universe` extension with
-# `dev_dependency = True`.  That scopes `@crates` to this fork's dev/CI
-# loop; downstream Bazel consumers (capitalintent monorepo) cannot resolve
-# `@crates//:flate2` and therefore cannot use `:snmalloc_rs_profiling`
-# directly.  `:snmalloc_rs_profile_compat` lets them opt into the profile
-# build without registering flate2.
+# Same Rust source as `:snmalloc_rs`, but bound to the
+# `:snmalloc_sys_profiling` C archive (SNMALLOC_PROFILE=ON) so the
+# `sn_rust_profile_*` externs resolve. `snapshot()`, `write_flamegraph()`, and
+# `init_profiling_from_env()` are available because the wrapper crate defines
+# them unconditionally. `write_pprof_gz` is not: it needs the Cargo feature.
 rust_library(
     name = "snmalloc_rs_profile_compat",
     srcs = _CRATE_SRCS,
@@ -122,11 +100,10 @@ rust_library(
 )
 
 # ---------------------------------------------------------------------------
-# Tests.  Sliced by whether they require the `profiling` feature.
+# Tests, split by whether they need the `profiling` feature.
 # ---------------------------------------------------------------------------
 
-# memory_stats only depends on `sn_rust_statistics` -- no profiling
-# required.
+# memory_stats only needs `sn_rust_statistics`, not profiling.
 rust_test(
     name = "memory_stats_test",
     srcs = ["tests/memory_stats.rs"],
@@ -134,20 +111,16 @@ rust_test(
     deps = [":snmalloc_rs"],
 )
 
-# Profiling-feature integration tests.  All link against
-# :snmalloc_rs_profiling so the `cfg(feature = "profiling")` blocks
-# are live and the C archive carries `SNMALLOC_PROFILE=ON`.
+# Profiling integration tests. These link against `:snmalloc_rs_profiling`, so
+# the `cfg(feature = "profiling")` blocks are live and the C archive has
+# `SNMALLOC_PROFILE=ON`.
 #
-# Excluded by design:
-#   * profile_viewer_roundtrip.rs / profile_pprof_roundtrip.rs --
-#                                   depend on dev-deps (`inferno`) or
-#                                   external host tooling (`go tool
-#                                   pprof`); kept in the Cargo bench
-#                                   harness only.
+# Two tests are deliberately absent: profile_viewer_roundtrip.rs and
+# profile_pprof_roundtrip.rs need dev-deps (`inferno`) or host tooling
+# (`go tool pprof`), so they run under Cargo only.
 #
-# `profile_symbolize.rs` is wired separately below against
-# `:snmalloc_rs_profiling_symbolicated` (it carries
-# `#![cfg(feature = "symbolicate")]`).
+# profile_symbolize.rs is declared separately below, against
+# `:snmalloc_rs_profiling_symbolicated`.
 [
     rust_test(
         name = "{}_test".format(name),
@@ -172,10 +145,9 @@ rust_test(
     ]
 ]
 
-# Symbolicate-feature integration test.  Compiled against the
-# `:snmalloc_rs_profiling_symbolicated` variant so the
-# `#![cfg(feature = "symbolicate")]` body is live and the symbolicator
-# (`backtrace`) is in the link.
+# Symbolicate integration test. Built against
+# `:snmalloc_rs_profiling_symbolicated` so the
+# `#![cfg(feature = "symbolicate")]` body is live and `backtrace` is linked.
 rust_test(
     name = "profile_symbolize_test",
     srcs = ["tests/profile_symbolize.rs"],

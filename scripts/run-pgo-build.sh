@@ -3,30 +3,19 @@
 #
 # Stage 1 (generate)
 #   * Configures a build with -fprofile-generate=<dir>.
-#   * Builds snmalloc + the func-profile_overhead test, which is our
-#     stand-in training workload. We pick that test rather than the
-#     full Rust criterion bench (snmalloc-rs/benches/profile_bench.rs)
-#     because:
-#       - it is a self-contained C++ executable shipped in the same
-#         tree, so it runs without a Rust toolchain;
-#       - it exercises both the alloc fast path and the sampling slow
-#         path in roughly the same ratios the profile feature is
-#         designed for in production (one sample per ~512 KiB of allocs);
-#       - it finishes in a few seconds and produces stable instruction
-#         coverage of the allocator's hot paths.
-#     If you want richer training data, drop additional binaries into
-#     the EXTRA_TRAINING_BINS variable below — anything built in the
-#     generate stage and run before stage 2 will contribute to the
-#     merged profile.
-#   * Runs the workload(s) so each writes .profraw / .gcda data into
-#     the configured PGO data directory.
+#   * Builds snmalloc and the func-profile_overhead test, the training
+#     workload. It is a self-contained C++ binary, so no Rust toolchain is
+#     needed, it exercises both the alloc fast path and the sampling slow
+#     path, and it finishes in seconds.
+#     For more training data, add binaries to EXTRA_TRAINING_BINS below.
+#     Anything built in stage 1 and run before stage 2 feeds the profile.
+#   * Runs the workloads, which write .profraw / .gcda into the PGO data
+#     directory.
 #
 # Stage 2 (use)
-#   * Merges the .profraw files with llvm-profdata (clang) or relies on
-#     the in-place .gcda tree (gcc).
-#   * Configures a second build with -fprofile-use=<file|dir> so the
-#     compiler can lay out hot blocks, inline aggressively, and skip
-#     cold cleanup paths.
+#   * Merges the .profraw files with llvm-profdata (clang), or uses the
+#     .gcda tree in place (gcc).
+#   * Configures a second build with -fprofile-use=<file|dir>.
 #
 # Usage:
 #   scripts/run-pgo-build.sh [--gen-dir DIR] [--use-dir DIR] [--profdata FILE]
@@ -40,17 +29,15 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "${here}/.." && pwd)"
 
 # Default directories. Environment variables (PGO_STAGE1_DIR,
-# PGO_STAGE2_DIR, PGO_PROFILE_FILE) override these so CI can route
-# artifacts to absolute paths under the runner workspace; CLI flags
-# override the env vars in turn.
+# PGO_STAGE2_DIR, PGO_PROFILE_FILE) override these, and CLI flags override
+# the environment variables.
 gen_build_dir="${PGO_STAGE1_DIR:-${repo_root}/build-pgo-gen}"
 use_build_dir="${PGO_STAGE2_DIR:-${repo_root}/build-pgo-use}"
 profile_data_dir="${PGO_PROFILE_DATA_DIR:-${gen_build_dir}/pgo-data}"
 profile_merged_file="${PGO_PROFILE_FILE:-${gen_build_dir}/pgo.profdata}"
 
-# Extra cmake flags forwarded to both stages. CI uses this to enable
-# SNMALLOC_RUST_SUPPORT=ON so the optimized libsnmallocshim-rust.a
-# falls out of the use-stage build for upload as a release artifact.
+# Extra cmake flags for both stages. CI sets SNMALLOC_RUST_SUPPORT=ON here so
+# stage 2 produces libsnmallocshim-rust.a for upload.
 extra_cmake_flags="${PGO_EXTRA_CMAKE_FLAGS:-}"
 
 usage() {
@@ -79,10 +66,9 @@ Environment variables (used when the matching CLI flag is not passed):
   PGO_STAGE2_DIR         Stage-2 (use) build directory.
   PGO_PROFILE_DATA_DIR   Directory for .profraw / .gcda data.
   PGO_PROFILE_FILE       Merged .profdata file (clang only).
-  PGO_EXTRA_CMAKE_FLAGS  Extra flags appended to both cmake configure
-                         invocations (e.g. "-DSNMALLOC_RUST_SUPPORT=ON"
-                         to materialize the libsnmallocshim-rust.a
-                         release artifact under stage 2).
+  PGO_EXTRA_CMAKE_FLAGS  Extra flags for both cmake configure steps, for
+                         example "-DSNMALLOC_RUST_SUPPORT=ON" to build
+                         libsnmallocshim-rust.a in stage 2.
 EOF
 }
 
@@ -101,9 +87,8 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# Detect compiler family from CXX / CC (falls back to c++ → clang on
-# macOS, gcc on most Linuxes). We only need to know whether to call
-# llvm-profdata between stages.
+# Detect the compiler family from CXX / CC, defaulting to c++. This only
+# decides whether llvm-profdata runs between the stages.
 cxx_bin="${CXX:-c++}"
 if "${cxx_bin}" --version 2>/dev/null | grep -qiE "clang"; then
   compiler_family="clang"
@@ -116,14 +101,11 @@ else
 fi
 echo "[pgo] detected compiler family: ${compiler_family}"
 
-# Training binaries built during stage 1 and run to populate the
-# profile data directory. Paths are relative to the generate build
-# directory.
+# Training binaries built in stage 1 and run to fill the profile data
+# directory. Paths are relative to the generate build directory.
 EXTRA_TRAINING_BINS=()
-# Tag suffix matches the snmalloc test naming convention
-# (func-<name>-{check,fast}). We train on the -fast variant because
-# it skips the redundant validation work and reflects the layout of
-# the binary a production caller would link against.
+# snmalloc names tests func-<name>-{check,fast}. Train on -fast: it skips the
+# extra validation work, so it matches what a production caller links.
 TRAINING_BINS=("func-profile_overhead-fast")
 
 run_stage1() {
@@ -139,9 +121,8 @@ run_stage1() {
     ${extra_cmake_flags}
 
   echo "[pgo] stage 1: build"
-  # Build every training binary plus snmalloc itself. We don't `--target
-  # all` so that an env with missing optional deps still produces the
-  # binaries we care about.
+  # Build snmalloc and every training binary. Not `--target all`, so a
+  # missing optional dependency still leaves the binaries we need.
   local build_targets=()
   for t in "${TRAINING_BINS[@]}" "${EXTRA_TRAINING_BINS[@]}"; do
     build_targets+=(--target "${t}")
@@ -155,8 +136,8 @@ run_stage1() {
 
   echo "[pgo] stage 1: train (writing into ${profile_data_dir})"
   mkdir -p "${profile_data_dir}"
-  # LLVM honors LLVM_PROFILE_FILE; we use a templated path so multiple
-  # processes don't clobber each other. %m = binary signature, %p = pid.
+  # LLVM reads LLVM_PROFILE_FILE. The template keeps concurrent processes
+  # from overwriting each other: %m = binary signature, %p = pid.
   export LLVM_PROFILE_FILE="${profile_data_dir}/default_%m_%p.profraw"
   for bin in "${TRAINING_BINS[@]}" "${EXTRA_TRAINING_BINS[@]}"; do
     local bin_path
@@ -183,8 +164,7 @@ run_stage1() {
       echo "[pgo] llvm-profdata not found; install LLVM (or 'xcrun -f llvm-profdata' on macOS) and retry" >&2
       exit 1
     fi
-    # `find … -print0 | xargs -0` keeps the merge robust against profraw
-    # filenames containing odd characters or just a very long list.
+    # `find … -print0 | xargs -0` handles odd filenames and long lists.
     find "${profile_data_dir}" -name '*.profraw' -print0 \
       | xargs -0 "${profdata_bin}" merge -o "${profile_merged_file}"
     echo "[pgo] stage 1: merged $(find "${profile_data_dir}" -name '*.profraw' | wc -l | tr -d ' ') .profraw files"

@@ -4,21 +4,21 @@
 //!
 //! Subcommands:
 //!
-//! - `profile-top`           — top-N allocation sites from a pprof file
+//! - `profile-top` — top-N allocation sites from a pprof file
 //! - `pmu-join cache-misses` — join `perf script` samples to alloc sites
-//! - `pmu-join c2c`          — join `perf c2c report` to alloc sites
-//! - `branch-misses`         — cross-reference `perf script` with the
-//!                             branch-hint inventory
+//! - `pmu-join c2c` — join `perf c2c report` to alloc sites
+//! - `branch-misses` — cross-reference `perf script` with the
+//!  branch-hint inventory
 //!
 //! ## Live-process limitation
 //!
 //! `SnMalloc::lookup_alloc_site` only resolves addresses that were
 //! sampled in the **current** process (it queries the per-process
-//! in-memory `SampledList`).  This means `pmu-join cache-misses` and
+//! in-memory `SampledList`). This means `pmu-join cache-misses` and
 //! `pmu-join c2c` are best used when the workload itself invokes the
 //! joiner as a final step before exit; an out-of-process post-hoc run
 //! against a pre-recorded perf file will see every sample as
-//! "unattributed".  See `snmalloc-tools/README.md` for the documented
+//! "unattributed". See `snmalloc-tools/README.md` for the documented
 //! workflow.
 
 use std::fs;
@@ -40,7 +40,7 @@ use snmalloc_tools::rate_report;
 /// `pmu-join cache-misses` and `pmu-join c2c` require the joiner to
 /// be invoked in the same process that recorded the perf trace —
 /// `SnMalloc::lookup_alloc_site` only sees allocations sampled in the
-/// current process.  Use the in-process workflow documented in
+/// current process. Use the in-process workflow documented in
 /// `snmalloc-tools/README.md`.
 #[derive(Parser, Debug)]
 #[command(name = "snmalloc-tools", author, version, about, long_about = None)]
@@ -68,10 +68,10 @@ struct ProfileTopArgs {
     /// Path to a pprof Profile file (uncompressed or .pb.gz).
     ///
     /// Currently advisory: the in-tree pprof *decoder* isn't shipped
-    /// yet (only the encoder, in `snmalloc-rs::pprof`).  When the
+    /// yet (only the encoder, in `snmalloc-rs::pprof`). When the
     /// path is supplied we read it for I/O-error parity but the
     /// top-N rows are taken from the live in-process snapshot via
-    /// `SnMalloc::snapshot().top_sites(...)`.  See the crate README
+    /// `SnMalloc::snapshot().top_sites(...)`. See the crate README
     /// for the documented in-process workflow.
     #[arg(long)]
     input: Option<PathBuf>,
@@ -127,17 +127,17 @@ struct C2cArgs {
 
 #[derive(Args, Debug)]
 struct RateReportArgs {
-    /// Path to the streaming event log to read.  Must be JSON-Lines
-    /// (one event object per line).  See
-    /// `snmalloc_tools::rate_report` module docs for the schema.  The
-    /// file is stream-parsed -- 6M-event logs are fine.
+    /// Path to the streaming event log to read. Must be JSON-Lines
+    /// (one event object per line). See
+    /// `snmalloc_tools::rate_report` module docs for the schema. The
+    /// file is stream-parsed — 6M-event logs are fine.
     #[arg(long)]
     input: PathBuf,
-    /// Limit to the top-N highest-alloc-count sites.  `0` means "no
+    /// Limit to the top-N highest-alloc-count sites. `0` means "no
     /// limit"; the report still arrives sorted by alloc-count desc.
     #[arg(long, default_value_t = 0)]
     top: usize,
-    /// Render as a fixed-width pretty table instead of CSV.  The
+    /// Render as a fixed-width pretty table instead of CSV. The
     /// default (CSV) is the friendliest format for downstream
     /// awk/jq/spreadsheet pipelines.
     #[arg(long)]
@@ -173,9 +173,8 @@ fn main() -> Result<()> {
     }
 }
 
-// -- profile-top ----------------------------------------------------------
 
-/// A single top-N row emitted by `profile-top`.  Kept JSON-friendly
+/// One top-N row emitted by `profile-top`. Kept JSON-friendly
 /// (decimal ints, hex strings) so the output round-trips through any
 /// downstream pipeline without needing custom deserialisers.
 #[derive(Serialize, Debug)]
@@ -188,13 +187,6 @@ struct ProfileTopRow {
 fn run_profile_top(args: ProfileTopArgs) -> Result<()> {
     use snmalloc_rs::{HotSpotKey, SnMalloc};
 
-    // If a file path was given we read it so we surface the I/O
-    // error early.  The in-tree pprof *decoder* isn't shipped yet
-    // (only the encoder, in `snmalloc-rs::pprof`); once it lands the
-    // bytes will be deserialised here.  For now the rows come from
-    // the live in-process snapshot, which gives the CLI a non-
-    // erroring path and matches the documented workflow in the
-    // crate README.
     if let Some(path) = &args.input {
         let _bytes = fs::read(path)
             .with_context(|| format!("reading pprof file {}", path.display()))?;
@@ -235,7 +227,6 @@ fn run_profile_top(args: ProfileTopArgs) -> Result<()> {
     Ok(())
 }
 
-// -- pmu-join cache-misses ------------------------------------------------
 
 fn run_cache_misses(args: CacheMissesArgs) -> Result<()> {
     let samples = perf_script::parse_path(&args.perf_script)?;
@@ -261,7 +252,6 @@ fn run_cache_misses(args: CacheMissesArgs) -> Result<()> {
     Ok(())
 }
 
-// -- pmu-join c2c ---------------------------------------------------------
 
 fn run_c2c(args: C2cArgs) -> Result<()> {
     let lines: Vec<C2cLine> = perf_c2c::parse_path(&args.perf_c2c)?;
@@ -282,14 +272,13 @@ fn run_c2c(args: C2cArgs) -> Result<()> {
     Ok(())
 }
 
-// -- branch-misses --------------------------------------------------------
 
 /// One row of the branch-miss attribution table.
 ///
 /// We expose the IP as a hex string (load-bearing for `addr2line`
 /// follow-up by the operator), the sample count, and — when we know
 /// it — the source location and hint kind that `addr2line` would
-/// have produced.  When the source location isn't recoverable
+/// have produced. When the source location isn't recoverable
 /// (because no symbol path was provided on the command line), the
 /// row is still emitted: the operator gets the IP and miss count and
 /// can resolve manually.
@@ -310,21 +299,6 @@ fn run_branch_misses(args: BranchMissesArgs) -> Result<()> {
     let samples = perf_script::parse_path(&args.perf_script)?;
     let hints = BranchHintIndex::from_path(&args.hints)?;
 
-    // Without an in-tree addr2line we can't map sample IPs back to
-    // (file, line) on our own — but the operator typically pipes
-    // `perf script` through `--show-mmap-events --kallsyms` or
-    // `addr2line` *before* feeding it here.  As a pragmatic
-    // attribution we tally per-IP miss counts and surface the top
-    // ones; when the operator has supplied a hint inventory we
-    // additionally emit which IPs *could* correspond to a hint site
-    // (matched by IP alone is impossible without symbol info, so we
-    // emit the IP unconditionally and let the operator resolve).
-    //
-    // To still demonstrate cross-referencing in CI / fixtures: if a
-    // sample's callstack contains a frame whose 64-bit value matches
-    // a `(file, line)` synthetic embedding (see test fixtures), we
-    // emit the hint kind.  Real workloads use addr2line; this is the
-    // CLI's smallest-viable join surface.
 
     use std::collections::HashMap;
     let mut per_ip: HashMap<u64, u64> = HashMap::new();
@@ -343,11 +317,6 @@ fn run_branch_misses(args: BranchMissesArgs) -> Result<()> {
         })
         .collect();
 
-    // For the smoke surface: also emit one row per hint in the
-    // inventory, with miss_count 0, so the operator can see the full
-    // hint set being considered.  These rows are stable in output
-    // order (sorted by file/line) and never crowd out high-miss
-    // rows because they tie-break behind real samples.
     for h in hints.all() {
         rows.push(BranchMissRow {
             ip: "0x0000000000000000".to_string(),
@@ -399,16 +368,12 @@ fn run_branch_misses(args: BranchMissesArgs) -> Result<()> {
     Ok(())
 }
 
-// -- rate-report ----------------------------------------------------------
 
 fn run_rate_report(args: RateReportArgs) -> Result<()> {
     let mut rows = rate_report::read_path(&args.input)?;
     if args.top > 0 && rows.len() > args.top {
         rows.truncate(args.top);
     }
-    // Writing to a locked stdout once per run is materially faster
-    // than repeated `println!` for large reports, and matters when a
-    // user pipes the output through downstream tools.
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
     if args.pretty {

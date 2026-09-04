@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: MIT
 //
-// Text-dump implementation.
-//
-// Pure formatter over `snmalloc_get_full_stats`.  Output shape mirrors
-// tcmalloc's `MallocExtension::GetStats` text:
+// Implementation of the text dump declared in
+// `src/snmalloc/global/stats_dump.h`.  Formats a `snmalloc_get_full_stats`
+// snapshot as:
 //
 //   ------------------------------------------------
 //   MALLOC:    ....... (   ..  MiB) Bytes in use by application
-//   MALLOC: +  ....... (   ..  MiB) Bytes committed to OS
-//   ... (six MALLOC: lines total)
+//   ... (one MALLOC: line per figure)
 //   ------------------------------------------------
 //   Class   Size       Live  TotalAllocs  TotalDeallocs
 //      0      16        230         5012           4782
@@ -20,17 +18,8 @@
 //   ... (one row per non-empty bucket)
 //   ------------------------------------------------
 //
-// Empty optional sections (no live size-class data, all-zero lifetime
-// histogram) are omitted entirely so a non-profile, non-stats build
-// still produces a readable dump.
-//
-// FFI surface is a single buffer routine `snmalloc_dump_stats_to_buffer`
-// that follows snprintf truncation semantics.  The two C++ overloads
-// `dump_stats(FILE*)` and `dump_stats_to_string(std::string&)` are
-// thin wrappers that handle the size-query + alloc + fill dance
-// internally.  Keeping the buffer routine as the single source of
-// truth simplifies the Rust binding (FILE pointers do not cross the
-// FFI boundary cleanly on every host).
+// The two optional tables are omitted when they hold no data, so a build
+// without the stats or profile tiers still produces a readable dump.
 
 #include "snmalloc/global/stats_dump.h"
 
@@ -49,14 +38,11 @@
 
 namespace
 {
-  /// Bookkeeping struct for an in-progress snprintf-style write.
+  /// State of an in-progress write into a caller's buffer.
   ///
-  /// `buf` may be NULL (in which case `cap` is treated as zero); in
-  /// that case `write` still bumps `total` so callers can use
-  /// `(NULL, 0)` to size-query.  `written` tracks how many bytes
-  /// (not counting the NUL terminator) have actually been deposited
-  /// into `buf`; `total` tracks how many bytes *would* have been
-  /// written had the buffer been infinite.
+  /// `written` counts the bytes actually placed in `buf`, excluding the NUL.
+  /// `total` counts what the text would take with an unbounded buffer, and is
+  /// still accumulated when `buf` is NULL, which is how the size query works.
   struct WriteCursor
   {
     char* buf;
@@ -65,16 +51,13 @@ namespace
     size_t total;
   };
 
-  /// Append `fmt`-formatted text to `*cursor`.  Mirrors snprintf:
-  /// returns the number of bytes that would have been emitted (so
-  /// callers can detect truncation against `cap`).  Always
-  /// NUL-terminates `buf` when `cap > 0`.
+  /// Append `fmt`-formatted text to `*cursor`, truncating rather than
+  /// overflowing.  Leaves `buf` NUL-terminated whenever `cap > 0`.
   static void cursor_printf(WriteCursor* cursor, const char* fmt, ...)
   {
     va_list args;
     va_start(args, fmt);
-    // Reserve one byte for the trailing NUL; vsnprintf's size argument
-    // is "buffer length including terminator".
+    // `vsnprintf`'s size argument includes room for the terminator.
     size_t remaining =
       (cursor->buf != nullptr && cursor->cap > cursor->written) ?
       (cursor->cap - cursor->written) :
@@ -88,10 +71,7 @@ namespace
 
     if (n < 0)
     {
-      // Encoding error.  Treat as zero-byte append; do not advance
-      // either counter.  This path is unreachable for the
-      // well-formed format strings used below but the defensive
-      // branch keeps the routine total-callable.
+      // Encoding error.  Append nothing and advance neither counter.
       return;
     }
 
@@ -99,17 +79,16 @@ namespace
     cursor->total += emitted;
     if (cursor->buf != nullptr && remaining > 0)
     {
-      // vsnprintf wrote min(emitted, remaining - 1) bytes (+ NUL).
-      // The bytes actually in the buffer are bounded by remaining - 1.
+      // `vsnprintf` kept one byte back for the terminator, so at most
+      // `remaining - 1` bytes reached the buffer.
       size_t actually_written =
         emitted < (remaining - 1) ? emitted : (remaining - 1);
       cursor->written += actually_written;
     }
   }
 
-  /// Render `bytes` in human-readable form (KiB / MiB / GiB).  Uses
-  /// fixed-point "%.1f" to match tcmalloc's output column shape.
-  /// Writes into `out` which must hold at least 32 bytes.
+  /// Render `bytes` as a B / KiB / MiB / GiB string.  `out` must hold at least
+  /// 32 bytes.
   static void bytes_to_human(uint64_t bytes, char* out, size_t out_cap)
   {
     constexpr double kKiB = 1024.0;
@@ -126,15 +105,12 @@ namespace
       snprintf(out, out_cap, "%6.0f   B", b);
   }
 
-  /// Render a log2-spaced ns range into `out`.  Bucket i covers
-  /// [2^i, 2^(i+1)) ns.  At i >= 30 we switch units to ms / s / hr
-  /// so the dump stays readable across the whole 32-bucket span.
+  /// Render bucket `bucket`'s range, `[2^bucket, 2^(bucket+1))` nanoseconds,
+  /// into `out`, choosing whichever time unit reads best.
   static void
   lifetime_range_to_human(unsigned bucket, char* out, size_t out_cap)
   {
-    // Lower and upper bounds in nanoseconds.  Avoid uint64_t overflow
-    // by capping at 1 << 63.  The histogram caps the last bucket
-    // anyway so the visual representation just needs to be useful.
+    // Bounds in nanoseconds, capped at `1 << 63` so the shifts stay in range.
     uint64_t lo =
       (bucket >= 63u) ? (uint64_t{1} << 63) : (uint64_t{1} << bucket);
     uint64_t hi =
@@ -173,10 +149,8 @@ namespace
     snprintf(out, out_cap, "[%s - %s)", lo_str, hi_str);
   }
 
-  /// Map a size-class slot index to the byte size it represents.
-  /// Slots are indexed by `smallsizeclass_t`, so we delegate to
-  /// `snmalloc::sizeclass_to_size`.  Out-of-range slots (no such
-  /// class on this configuration) return 0.
+  /// Object size in bytes for size-class slot `slot`.  Returns 0 for slots
+  /// with no corresponding class in this configuration.
   static uint64_t sizeclass_slot_to_bytes(unsigned slot)
   {
     if (slot >= snmalloc::NUM_SMALL_SIZECLASSES)
@@ -185,9 +159,7 @@ namespace
       static_cast<snmalloc::smallsizeclass_t>(slot)));
   }
 
-  /// Core formatter.  Writes the dump into `cursor`; uses NULL/0 for
-  /// size-querying.  All input data comes from a fresh
-  /// `snmalloc_get_full_stats` snapshot.
+  /// Write the whole dump of snapshot `s` into `cursor`.
   static void format_dump(WriteCursor* cursor, const snmalloc_full_stats* s)
   {
     char human[32];
@@ -252,13 +224,9 @@ namespace
       "MALLOC:   %12llu              Cross-thread messages received\n",
       static_cast<unsigned long long>(s->cross_thread_messages_received));
 
-    // --- Per-size-class table (optional) -----------------------------
-    //
-    // Emit a row for each class whose Live, TotalAllocs, or
-    // TotalDeallocs counter is non-zero.  Skips the whole section
-    // when every class is empty -- this matters in non-stats builds
-    // where the per-class instrumentation is compiled out and every
-    // slot is zero.
+    // Per-size-class table: one row per class with any non-zero counter.  The
+    // whole section is skipped when every class is empty, which is the case in
+    // a build without the per-class instrumentation.
     bool any_class = false;
     for (unsigned i = 0; i < SNMALLOC_FULL_STATS_SIZECLASS_SLOTS; ++i)
     {
@@ -296,11 +264,9 @@ namespace
       }
     }
 
-    // --- Lifetime histogram (optional) -------------------------------
-    //
-    // Emit a row per non-zero bucket, with a human-readable [lo - hi)
-    // range.  Skips entirely when all buckets are zero (non-profile
-    // builds, or no sampled alloc has yet completed its lifecycle).
+    // Lifetime histogram: one row per non-zero bucket.  Skipped entirely when
+    // every bucket is zero, as in a build without profiling or before any
+    // sampled allocation has been freed.
     bool any_bucket = false;
     for (unsigned i = 0; i < SNMALLOC_FULL_STATS_LIFETIME_BUCKETS; ++i)
     {
@@ -316,10 +282,8 @@ namespace
         cursor, "------------------------------------------------\n");
       cursor_printf(cursor, "Lifetime histogram (log2 ns buckets):\n");
       cursor_printf(cursor, "  bucket  range                       count\n");
-      // 64 bytes covers `[%s - %s)` with two 23-byte lo/hi formatted
-      // strings plus the 5 framing chars plus the trailing NUL.  GCC's
-      // `-Wformat-truncation` correctly flagged the previous 48 as
-      // borderline-too-small under the worst-case `%llu hr` expansion.
+      // Enough for `[%s - %s)` with two 23-byte bounds, the framing
+      // characters, and the terminator.
       char range[64];
       for (unsigned i = 0; i < SNMALLOC_FULL_STATS_LIFETIME_BUCKETS; ++i)
       {
@@ -343,18 +307,14 @@ extern "C" SNMALLOC_EXPORT size_t
 snmalloc_dump_stats_to_buffer(char* buf, size_t buf_len)
 {
   snmalloc_full_stats snap;
-  // `snmalloc_get_full_stats` memsets the snapshot before populating
-  // populated fields, so it's safe to leave `snap` uninitialised here.
+  // Left uninitialised: `snmalloc_get_full_stats` zeroes it first.
   snmalloc_get_full_stats(&snap);
 
   WriteCursor cursor{buf, buf_len, 0, 0};
   format_dump(&cursor, &snap);
 
-  // Defensive: even if the caller passed a non-NULL buffer we want
-  // it NUL-terminated.  `cursor_printf` already does this on every
-  // append via vsnprintf, but if the format string emitted zero
-  // bytes (impossible with the layout above, but be safe) the
-  // terminator may be missing.
+  // `cursor_printf` terminates on every append, but terminate again here so
+  // the buffer is still valid if nothing was appended at all.
   if (buf != nullptr && buf_len > 0)
   {
     size_t term_idx = cursor.written < buf_len ? cursor.written : buf_len - 1;
@@ -370,12 +330,10 @@ namespace snmalloc
   {
     if (out == nullptr)
       return;
-    // Size-query, alloc, fill, write.  Two calls into the buffer
-    // routine -- the C ABI promises identical results across both.
     size_t needed = snmalloc_dump_stats_to_buffer(nullptr, 0);
-    // Use std::string as the heap-allocated buffer so its destructor
-    // releases the memory on every return path.  `needed + 1` bytes
-    // for the trailing NUL.
+    // A std::string as the buffer, so it is freed on every return path.  The
+    // fill below passes `needed + 1` to leave room for the terminator, which
+    // std::string keeps past its own end.
     std::string buf;
     buf.resize(needed);
     if (needed > 0)

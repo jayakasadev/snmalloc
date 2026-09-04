@@ -13,23 +13,15 @@
 #               SNMALLOC_PGO_PROFILE_DIR (gcc .gcda tree) to produce the
 #               final optimized library + bench binaries.
 #
-# Compile and link flags are appended via add_compile_options /
-# add_link_options so they propagate to every target in the build, which
-# is what PGO requires (instrumentation must live in every .o, and the
-# matching libgcov / libclang_rt.profile runtime must be on the link
-# line).
+# Flags go through add_compile_options / add_link_options so they reach
+# every target. PGO needs that: instrumentation must be in every .o, and
+# the matching libgcov / libclang_rt.profile must be on the link line.
 #
-# Only Clang/AppleClang and GCC are supported. MSVC PGO uses a different
-# toolchain (link.exe /LTCG:PGINSTRUMENT) and is intentionally not wired
-# up here — none of the snmalloc benches/workloads we train on run on
-# MSVC today. If a user asks for PGO on MSVC we fail loudly rather than
-# silently producing an un-PGO'd binary.
+# Only Clang/AppleClang and GCC are supported; MSVC PGO fails with an
+# error rather than silently producing a non-PGO build.
 #
-# Macro version semantics: the LLVM raw profile format is versioned and
-# can churn between major clang releases. We only require that the same
-# clang is used for both the generate and the use builds — which is the
-# normal expectation for two-stage PGO — and we surface a STATUS line so
-# CI logs make the requirement obvious.
+# Use the same compiler for both stages: the LLVM raw profile format
+# changes between major clang releases.
 
 if (DEFINED _SNMALLOC_PGO_INCLUDED)
   return()
@@ -106,11 +98,9 @@ exist. Run llvm-profdata merge first.")
     set(_snmalloc_pgo_flag "-fprofile-use=${SNMALLOC_PGO_PROFILE_FILE}")
     add_compile_options(${_snmalloc_pgo_flag})
     add_link_options(${_snmalloc_pgo_flag})
-    # Silence warnings about hash mismatches between the training and
-    # use builds — these are routine when small refactors land between
-    # stages and we don't want to fail the build over them. The actual
-    # functions still get PGO-driven layout/inlining where the hashes
-    # match.
+    # Silence hash-mismatch warnings between the two stages: they are
+    # routine when code changes in between. Functions whose hashes still
+    # match are optimized as normal.
     add_compile_options(-Wno-profile-instr-out-of-date
                         -Wno-profile-instr-unprofiled
                         -Wno-backend-plugin)
@@ -149,10 +139,9 @@ ${SNMALLOC_PGO_PROFILE_DIR}")
   endif()
 endif()
 
-# Surface the PGO stage on the snmalloc interface target so downstream
-# code (e.g. snmalloc-rs build.rs) can detect the build mode if needed.
-# Guarded so this file can be included before or after the snmalloc
-# target itself is declared.
+# Record the PGO stage on the snmalloc interface target so downstream
+# code (such as snmalloc-rs build.rs) can detect it. Guarded so this file
+# works whether it is included before or after the snmalloc target.
 function(_snmalloc_pgo_tag_target)
   if (TARGET snmalloc)
     target_compile_definitions(snmalloc INTERFACE

@@ -1,33 +1,18 @@
 #pragma once
 
 /**
- * Stack-walker primitive used by the heap-profiling subsystem.
+ * Stack walker used by the heap profiler.
  *
- * Provides a frame-pointer walker on x86_64 / aarch64 + Linux/macOS, and a
- * null walker fallback for all other targets.
+ * Frame-pointer walker on x86_64 / aarch64 with Linux or macOS; elsewhere a
+ * stub that returns no frames.
  *
- * Properties of the FP walker:
- *   - Async-signal-safe. No malloc, no locks, no syscalls, no TLS
- *     construction (the per-thread stack-bounds cache is a POD `thread_local`
- *     that zero-inits to "not valid yet").
- *   - Bounded loop with explicit alignment / monotonic-FP / stack-range
- *     validation; degrades gracefully (returns the prefix it walked) when an
- *     FP chain is corrupted or absent.
- *   - On aarch64 strips Pointer-Authentication Code bits from the saved LR
- *     before returning it. The strip is unconditional on aarch64 (the
- *     `xpaclri` HINT decodes to NOP on cores without FEAT_PAuth, so this is
- *     free on non-PAC hardware) -- whether saved LRs carry PAC bits depends
- *     on kernel/userspace state the allocator does not know at compile time.
+ * The frame-pointer walker is async-signal-safe: no malloc, no locks, no
+ * syscalls, and no dynamically-initialised thread_local. It validates every
+ * frame, so a corrupt or absent chain just yields a shorter trace.
  *
- * Selection is at compile time via the C/C++ preprocessor only. The default
- * policy is:
- *
- *   - aarch64 / x86_64 on Linux / macOS: frame-pointer walker.
- *   - everything else (Windows, FreeBSD, OpenEnclave, CHERI/Morello, other
- *     archs): null walker that returns 0 frames.
- *
- * Callers may force a specific walker via the override hooks at the top of
- * the file.
+ * Define SNMALLOC_PROFILE_STACK_WALKER_FP or
+ * SNMALLOC_PROFILE_STACK_WALKER_NULL before including this header to force
+ * one walker; otherwise it is chosen from the target arch and OS.
  */
 
 #include "../ds_core/defines.h"
@@ -35,19 +20,6 @@
 
 #include <stddef.h>
 #include <stdint.h>
-
-// ---------------------------------------------------------------------------
-// Override hooks
-// ---------------------------------------------------------------------------
-//
-// Callers may force a specific walker by defining one of these before
-// including this header:
-//
-//   SNMALLOC_PROFILE_STACK_WALKER_FP    -- use the FP walker unconditionally
-//   SNMALLOC_PROFILE_STACK_WALKER_NULL  -- use the null walker unconditionally
-//
-// If neither is set, an "auto" policy picks FP on supported (arch, OS) pairs
-// and null elsewhere.
 
 #if !defined(SNMALLOC_PROFILE_STACK_WALKER_FP) && \
   !defined(SNMALLOC_PROFILE_STACK_WALKER_NULL)
@@ -72,13 +44,8 @@
 namespace snmalloc
 {
   /**
-   * Tag bit advertised by PALs that supply a non-null stack walker.
-   *
-   * This is a flag value, separate from `PalFeatures`, used by callers that
-   * want to opt out gracefully when running on a PAL whose walker is the
-   * no-op stub. It is intentionally not folded into `PalFeatures`, which
-   * would require the `pal_supports<>` SFINAE shape that no current consumer
-   * needs.
+   * Which walker this build selected, so callers can opt out gracefully when
+   * it is the stub.
    */
   enum class StackWalkerKind : uint8_t
   {
@@ -90,32 +57,23 @@ namespace snmalloc
   {
 #if defined(SNMALLOC_PROFILE_STACK_WALKER_FP)
 
-    // -----------------------------------------------------------------
-    // PAC-strip helper (aarch64 only; identity on x86_64).
-    //
-    // Required because saved LRs on aarch64 may carry Pointer-Authentication
-    // Code bits in the top of the pointer. Treating them as raw PCs would
-    // either crash a downstream symbolicator (e.g. dladdr) or yield bogus
-    // addresses. Stripping is unconditional on aarch64 (see file-level
-    // comment for rationale).
-    // -----------------------------------------------------------------
+    // Clear Pointer Authentication bits from an aarch64 saved link register;
+    // with them set the value is not a usable code address. Whether they are
+    // present depends on runtime state, so the strip is unconditional.
+    // Identity on x86_64.
     SNMALLOC_FAST_PATH_INLINE uintptr_t strip_pac(uintptr_t lr) noexcept
     {
 #  if defined(__aarch64__)
 #    if defined(__APPLE__) && __has_include(<ptrauth.h>)
-      // Apple's canonical API. Works on both arm64 and arm64e; on arm64
-      // it is effectively a NOP for unsigned pointers.
       return reinterpret_cast<uintptr_t>(
         ptrauth_strip(reinterpret_cast<void*>(lr), ptrauth_key_return_address));
 #    elif defined(__GNUC__) || defined(__clang__)
-      // Emit `xpaclri` (HINT #7) via inline asm. Pre-ARMv8.3 cores decode
-      // it as NOP; ARMv8.3+ cores strip the PAC bits from x30.
+      // `xpaclri` strips the bits on ARMv8.3+ and decodes to NOP elsewhere.
       register uintptr_t x30 __asm__("x30") = lr;
       __asm__("hint #7" /* xpaclri */ : "+r"(x30));
       return x30;
 #    else
-      // Fallback mask: clear bits [55:48] (top byte + PAC region under TBI).
-      // Safe -- on systems without PAC these bits are already zero.
+      // Clear the top byte and PAC region; already zero without PAC.
       return lr & ((uintptr_t{1} << 56) - 1);
 #    endif
 #  else
@@ -123,14 +81,9 @@ namespace snmalloc
 #  endif
     }
 
-    // -----------------------------------------------------------------
-    // Per-thread stack-bounds cache.
-    //
-    // POD thread_local: zero-initialised, no constructor, no
-    // __cxa_thread_atexit registration, no malloc on first access. This is
-    // the critical reentrancy-safe property: any TLS that required dynamic
-    // initialisation could re-enter the allocator.
-    // -----------------------------------------------------------------
+    // Cached bounds of the current thread's stack, held in a plain
+    // thread_local so first access runs no constructor and cannot malloc:
+    // dynamically-initialised TLS could re-enter the allocator.
     struct StackBounds
     {
       uintptr_t lo;
@@ -145,7 +98,7 @@ namespace snmalloc
       inline void populate_bounds(StackBounds& b) noexcept
       {
 #  if defined(__APPLE__)
-        // Darwin returns the high end (stack origin) directly.
+        // Darwin gives the high end of the stack.
         void* hi = pthread_get_stackaddr_np(pthread_self());
         size_t sz = pthread_get_stacksize_np(pthread_self());
         if (hi != nullptr && sz != 0)
@@ -183,30 +136,19 @@ namespace snmalloc
     }
 
     /**
-     * Invalidate the cached stack bounds for the current thread.
-     *
-     * Intended for runtimes that switch fibre / ucontext_t stacks under the
-     * application (e.g. Boost.Coroutine). Not used internally; exposed for
-     * future integration. Idempotent.
+     * Drop the cached bounds for this thread. Call after swapping the thread
+     * onto a different stack (fibres, ucontext_t). Idempotent.
      */
     inline void invalidate_thread_stack_bounds() noexcept
     {
       detail::tls_bounds.valid = false;
     }
 
-    // -----------------------------------------------------------------
     // Frame-pointer walker.
     //
-    // Contract:
-    //   - `out` must have room for at least `max_depth` entries.
-    //   - Returns the number of frames written.
-    //   - Caller-facing depth zero is the immediate caller of capture()
-    //     (i.e. the seed `__builtin_frame_address(0)` already represents
-    //     this function's frame; the first iteration yields its caller).
-    //   - `skip` peels off this many leading frames before writing into
-    //     `out` -- callers typically pass skip=1 to drop the snmalloc
-    //     trampoline frame from the recorded trace.
-    // -----------------------------------------------------------------
+    // `capture` writes up to `max_depth` return addresses into `out`, which
+    // must have room for that many, and returns how many it wrote. Frame 0
+    // is `capture`'s caller; `skip` discards that many frames first.
     struct FramePointerWalker
     {
       static constexpr StackWalkerKind kind = StackWalkerKind::FramePointer;
@@ -234,21 +176,16 @@ namespace snmalloc
         size_t depth = 0;
         size_t skipped = 0;
 
-        // Hard upper bound on iterations to keep the walker bounded even
-        // under a pathological FP chain. `max_depth + skip` is the largest
-        // number of *useful* iterations we'd ever do; pad it modestly to
-        // tolerate degenerate cases without an infinite loop.
+        // Cap the iterations so a corrupt chain cannot loop forever.
         const size_t max_iters = max_depth + skip + 1;
         for (size_t iter = 0; iter < max_iters; ++iter)
         {
           const auto fp_u = reinterpret_cast<uintptr_t>(fp);
 
-          // Validate the [fp, fp + 2*sizeof(void*)) two-word frame:
-          //   - within the cached stack range
-          //   - strictly above the previous FP (chain grows toward higher
-          //     addresses on grows-down stacks; equal/lower means cycle or
-          //     corruption)
-          //   - pointer-aligned
+          // The two-word frame at `fp` must lie inside the thread's stack, be
+          // pointer-aligned, and sit strictly above the previous frame: the
+          // chain climbs on a grows-down stack, so anything else is a cycle
+          // or corruption.
           if (SNMALLOC_UNLIKELY(
                 fp_u < bounds.lo || fp_u + 2 * sizeof(void*) > bounds.hi ||
                 fp_u <= prev_fp || (fp_u & (sizeof(void*) - 1)) != 0))
@@ -276,9 +213,8 @@ namespace snmalloc
           prev_fp = fp_u;
           fp = static_cast<void**>(next_fp_raw);
 
-          // Canonical bottom-of-stack sentinel: thread entry trampolines
-          // (_start, pthread start_thread, clone child entry) zero the
-          // saved FP slot to terminate the chain.
+          // Thread entry code zeroes the saved frame pointer to end the
+          // chain.
           if (fp == nullptr)
             break;
         }
@@ -292,9 +228,7 @@ namespace snmalloc
 #else // SNMALLOC_PROFILE_STACK_WALKER_NULL
 
     /**
-     * No-op walker for platforms where we have not yet implemented native
-     * stack walking (Windows production path would use
-     * `RtlCaptureStackBackTrace`; CHERI/Morello and SGX are not supported).
+     * Stub for platforms with no walker implementation. Captures no frames.
      */
     struct NullStackWalker
     {
@@ -322,9 +256,7 @@ namespace snmalloc
 #endif
 
     /**
-     * Public free function. Convenience wrapper for callers that don't want
-     * to spell out `DefaultStackWalker::capture` and don't otherwise need
-     * to pick a walker explicitly.
+     * Capture a stack with whichever walker this build selected.
      */
     SNMALLOC_FAST_PATH_INLINE size_t
     stack_walk(uintptr_t* out, size_t max_depth, size_t skip = 0) noexcept

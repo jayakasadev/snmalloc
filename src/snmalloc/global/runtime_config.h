@@ -1,49 +1,23 @@
 // SPDX-License-Identifier: MIT
 //
-// Runtime tunables.
+// Process-wide runtime tunables:
 //
-// Centralises three previously-hardcoded knobs behind a single
-// process-wide atomic-backed singleton:
+//   sample_interval_bytes   mean Poisson interval, in bytes, for the heap
+//                           profiler.  Setting it also updates the sampler's
+//                           own global via `Sampler::set_sampling_rate`.
 //
-//   * sample_interval_bytes  -- mean Poisson interval for the heap
-//                               profiler.  Mirrored back into
-//                               `snmalloc::profile::SamplerGlobals`
-//                               via `Sampler::set_sampling_rate` so
-//                               the sampler hot-path is unchanged
-//                               (one atomic load per slow-path entry,
-//                               i.e. ~1-in-512-KiB).
+//   decay_rate_ms           how long, in milliseconds, an unused chunk may sit
+//                           in a backend cache before being returned to the
+//                           OS.  Read by `LargeBuddyRange`.
 //
-//   * decay_rate_ms          -- target window for returning unused
-//                               chunks to the OS.  Producers of
-//                               commit / decommit decisions in the
-//                               backend consult this value via
-//                               `RuntimeConfig::decay_rate_ms()` in
-//                               their slow path.  Storage, getter,
-//                               setter and FFI surface are in place
-//                               so the backend consumer can be added
-//                               without churning the C ABI.
+//   max_local_cache_bytes   per-thread local-cache cap, in bytes.
 //
-//   * max_local_cache_bytes  -- per-thread local-cache cap.  Same
-//                               status as decay_rate_ms: storage,
-//                               getter, setter and FFI ready; the
-//                               read-side hook in the per-thread
-//                               cache consumes it.
-//
-// The class is a header-only static-method facade over three
-// function-local `std::atomic` singletons -- function-local because
-// that defers construction until the first call, side-stepping any
-// global-initialisation order dependency with the rest of snmalloc
-// (which itself relies on careful first-touch initialisation of its
-// per-thread allocator state).
-//
-// All operations are lock-free, wait-free, and safe to invoke from
-// any thread at any point in the process lifetime, including before
+// Each value lives in a function-local `std::atomic`, so it is constructed on
+// first use and does not depend on global initialisation order.  Reads and
+// writes are lock-free and safe from any thread at any time, including before
 // the first allocation.
 //
-// This header is intentionally POD-free: it carries only static
-// methods and the `kDefault*` constants.  The C ABI shims in
-// `override/runtime_config.cc` are the consumer-facing surface for
-// non-C++ callers (notably the Rust binding in `snmalloc-rs`).
+// `override/runtime_config.cc` exposes these as a C ABI for non-C++ callers.
 
 #pragma once
 
@@ -53,38 +27,29 @@
 namespace snmalloc
 {
   /**
-   * Runtime-settable allocator tunables.  See file header for the
-   * full contract.  All methods are static; the class is a singleton
-   * facade over three function-local atomics.
+   * Runtime-settable allocator tunables.  All methods are static; see the file
+   * header for the contract.
    */
   class RuntimeConfig
   {
   public:
-    /// Default mean sampling interval, in bytes.  Matches
-    /// `snmalloc::profile::SamplerGlobals::kDefaultSamplingRate`
-    /// (512 KiB -- tcmalloc parity).  Kept in lockstep with the
-    /// sampler default so callers that read the tunable before any
-    /// override see the same value the sampler is actually using.
+    /// Default mean sampling interval, in bytes.  Must stay equal to
+    /// `snmalloc::profile::SamplerGlobals::kDefaultSamplingRate`, so that
+    /// reading this tunable before anyone sets it reports what the sampler is
+    /// really using.
     static constexpr uint64_t kDefaultSampleIntervalBytes =
       static_cast<uint64_t>(512) * 1024;
 
-    /// Default decay window, in milliseconds.  Picked to match the
-    /// "tens of milliseconds" cadence the snmalloc README documents
-    /// for chunk return; consumers in the backend may treat 0 as
-    /// "decay immediately".
+    /// Default decay window, in milliseconds.
     static constexpr uint32_t kDefaultDecayRateMs = 50u;
 
-    /// Default per-thread local-cache cap, in bytes.  Picked to
-    /// match the existing soft upper bound used by the slab
-    /// front-end (~1 MiB per thread); consumers that want a tighter
-    /// cap for memory-constrained deployments can shrink it via
-    /// `set_max_local_cache_bytes`.
+    /// Default per-thread local-cache cap, in bytes.
     static constexpr uint64_t kDefaultMaxLocalCacheBytes =
       static_cast<uint64_t>(1) * 1024 * 1024;
 
     /**
-     * Get the current mean sampling interval, in bytes.  Zero means
-     * "sampling disabled".  Lock-free; safe from any thread.
+     * Get the mean sampling interval, in bytes.  Zero means sampling is
+     * disabled.
      */
     [[nodiscard]] static uint64_t sample_interval_bytes() noexcept
     {
@@ -92,9 +57,7 @@ namespace snmalloc
     }
 
     /**
-     * Set the mean sampling interval, in bytes.  Zero disables
-     * sampling.  The new value is published with release ordering
-     * so a subsequent acquire-load on any thread sees it.
+     * Set the mean sampling interval, in bytes.  Zero disables sampling.
      */
     static void set_sample_interval_bytes(uint64_t bytes) noexcept
     {
@@ -102,9 +65,8 @@ namespace snmalloc
     }
 
     /**
-     * Get the current chunk decay window, in milliseconds.  Zero
-     * is a valid value and is interpreted by the backend as "decay
-     * immediately".  Lock-free; safe from any thread.
+     * Get the chunk decay window, in milliseconds.  Zero is valid and means
+     * the backend returns chunks to the OS immediately.
      */
     [[nodiscard]] static uint32_t decay_rate_ms() noexcept
     {
@@ -112,8 +74,7 @@ namespace snmalloc
     }
 
     /**
-     * Set the chunk decay window, in milliseconds.  The new value is
-     * published with release ordering.
+     * Set the chunk decay window, in milliseconds.
      */
     static void set_decay_rate_ms(uint32_t milliseconds) noexcept
     {
@@ -121,8 +82,7 @@ namespace snmalloc
     }
 
     /**
-     * Get the current per-thread local-cache cap, in bytes.
-     * Lock-free; safe from any thread.
+     * Get the per-thread local-cache cap, in bytes.
      */
     [[nodiscard]] static uint64_t max_local_cache_bytes() noexcept
     {
@@ -130,8 +90,7 @@ namespace snmalloc
     }
 
     /**
-     * Set the per-thread local-cache cap, in bytes.  The new value is
-     * published with release ordering.
+     * Set the per-thread local-cache cap, in bytes.
      */
     static void set_max_local_cache_bytes(uint64_t bytes) noexcept
     {
@@ -139,12 +98,9 @@ namespace snmalloc
     }
 
   private:
-    // Function-local statics: lazy-initialised on first call.  This
-    // is what gives `RuntimeConfig` its "always safe to call, even
-    // before the first allocation" property -- there is no global
-    // construction order to worry about; the atomic is brought into
-    // existence by whichever thread reaches the accessor first, and
-    // the C++17 magic-statics guarantee makes that thread-safe.
+    // Each atomic is a function-local static, so it is created by whichever
+    // thread first reaches its accessor.  C++ guarantees that is thread-safe,
+    // and it means there is no global construction order to get wrong.
     static std::atomic<uint64_t>& sample_interval_storage() noexcept
     {
       static std::atomic<uint64_t> v{kDefaultSampleIntervalBytes};

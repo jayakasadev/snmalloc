@@ -1,8 +1,7 @@
 # `snmalloc-rs` benchmarks
 
-This directory contains the Criterion-driven benchmark suite used to
-measure the per-allocation latency overhead of the heap-profiling
-instrumentation (`SNMALLOC_PROFILE` on the C++ side; the `profiling`
+Criterion benchmarks that measure the per-allocation latency added by
+heap profiling (`SNMALLOC_PROFILE` on the C++ side, the `profiling`
 Cargo feature on the Rust side).
 
 ## Running
@@ -18,39 +17,32 @@ cargo bench --bench profile_bench
 cargo bench --bench profile_bench --features profiling
 ```
 
-A full sweep takes ~2-3 minutes on a recent laptop.  Criterion writes
-detailed reports (per-group HTML pages, JSON estimates) under
-`target/criterion/`; the bench binary also prints a one-paragraph
-summary to stderr at the end of the run pointing at the key files.
+A full sweep takes a few minutes. Criterion writes HTML pages and JSON
+estimates under `target/criterion/`, and the bench prints a short
+summary to stderr pointing at the key files.
 
 ## What to look at
 
-The number to focus on is **`ratio_idle`**, defined per benchmark
-group as:
+The main number is **`ratio_idle`**, computed per benchmark group:
 
 ```
 ratio_idle = mean(profile-on-inactive) / mean(profile-off)
 ```
 
-That is the latency cost paid by a binary that compiles in the
-profiling support but never enables sampling -- i.e. the cost an end
-user sees when they build with `--features profiling` "just in case"
-and leave it dormant.  The sample countdown is cache-line-aligned
-specifically to push this number below 5%, so a regression above
-~1.05 in any of the three groups is worth investigating.
+This is what you pay for compiling profiling support in and never
+turning it on. The bench targets `ratio_idle <= 1.05`, so anything above
+that in any group is worth investigating.
 
-The `profile-on-active` numbers, by contrast, measure the cost of
-actually taking the slow path.  They are larger and that's expected;
-the headline 512 KiB rate hits the sampler roughly once per ~16 K
-small allocations, and the per-sample stack capture dominates that
-column.  Compare against the previous baseline rather than against
+`profile-on-active` measures the cost of actually taking the sampling
+path, so it is larger. At the default 512 KiB rate the sampler fires
+about once per 16K small allocations, and capturing the stack dominates
+that column. Compare it against your previous run, not against
 `profile-off`.
 
 ## Absolute numbers
 
-Absolute ns/alloc numbers depend heavily on the host, the C++ build
-flags (`debug` vs release, `check`, etc.) and the OS allocator path
-behind the global allocator.  This suite is designed for **relative**
-comparisons (variant-vs-variant within a single run, or run-vs-run on
-the same machine).  Don't compare raw numbers across machines; do
-compare ratios.
+Nanoseconds per allocation depend on the host, the C++ build flags
+(`debug` vs release, `check`, and so on), and the OS. Use this suite for
+**relative** comparisons: variant against variant in one run, or run
+against run on the same machine. Compare ratios, not raw numbers, across
+machines.

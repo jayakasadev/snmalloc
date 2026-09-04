@@ -1,14 +1,11 @@
 name: Bazel build
 
-# Smoke-test that the Bazel target graph keeps working alongside the
-# Cargo build.  We exercise the rust_library variants and at least
-# one rust_test -- enough to catch the common regressions in the
-# dual-build layer.
+# Smoke test that the Bazel targets still build alongside the Cargo build.
+# Covers the rust_library variants and one rust_test.
 
 on:
-  # Auto triggers (push / pull_request) removed on the
-  # jayakasadev/snmalloc fork to save CI costs.  Re-enable upstream
-  # or run manually from the Actions tab.
+  # Push and pull_request triggers removed on this fork to save CI cost.
+  # Run manually from the Actions tab.
   workflow_dispatch:
 
 jobs:
@@ -19,9 +16,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The Bazel team officially recommends bazelisk on CI so a
-      # `.bazelversion` (or the MODULE.bazel) pins the toolchain
-      # rather than the system bazel.
+      # bazelisk is the recommended launcher on CI: it uses the version
+      # pinned by `.bazelversion` or MODULE.bazel, not the system bazel.
       - name: Install bazelisk
         run: |
           sudo curl -L -o /usr/local/bin/bazel \
@@ -29,11 +25,9 @@ jobs:
           sudo chmod +x /usr/local/bin/bazel
           bazel --version
 
-      # Cache the Bazel disk cache so subsequent runs skip the
-      # rules_rust toolchain download (~150 MB) and the cmake
-      # action's output.  The cache key folds in MODULE.bazel.lock so
-      # any dependency bump invalidates the cache rather than
-      # silently reusing a stale repo set.
+      # Caching lets later runs skip the rules_rust toolchain download
+      # (~150 MB) and the cmake action.  The key includes
+      # MODULE.bazel.lock, so any dependency bump invalidates the cache.
       - name: Cache Bazel
         uses: actions/cache@v4
         with:

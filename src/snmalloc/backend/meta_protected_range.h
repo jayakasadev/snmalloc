@@ -29,14 +29,7 @@ namespace snmalloc
   struct MetaProtectedRangeLocalState : BaseLocalStateConstants
   {
   private:
-    // Global range of memory
-    //
-    // Sits upstream of every `CommitRange<PAL>` in this file (it is the
-    // ultimate parent of `CentralObjectRange`/`CentralMetaRange`, both of
-    // which have their own trailing `CommitRange<PAL>`), so its own
-    // cache/tree holds reserved-but-never-committed address space.  See
-    // the matching comment in `standard_range.h`'s `GlobalR` for why
-    // `MANAGES_COMMITTED_MEMORY = false` is required here.
+    // This cache holds reserved, uncommitted address space.
     using GlobalR = Pipe<
       Base,
       LargeBuddyRange<
@@ -58,9 +51,7 @@ namespace snmalloc
     // that would allow flows from Objects to Meta-data, and thus UAF
     // would be able to corrupt meta-data.
     //
-    // This LargeBuddyRange sits before the `CommitRange<PAL>` later in
-    // this same Pipe, so -- like `GlobalR` above -- its cache/tree holds
-    // uncommitted address space and must not be decay-managed.
+    // This cache also holds uncommitted address space.
     using CentralObjectRange = Pipe<
       GlobalR,
       LargeBuddyRange<
@@ -81,11 +72,7 @@ namespace snmalloc
 
     // Centralised source of meta-range
     //
-    // The first LargeBuddyRange here (before `CommitRange<PAL>`) holds
-    // uncommitted address space, same reasoning as `GlobalR` above. The
-    // second one (the huge-page conditional) sits AFTER `CommitRange<PAL>`
-    // in this Pipe, so it manages already-committed memory and keeps the
-    // default `MANAGES_COMMITTED_MEMORY = true`.
+    // The first cache is uncommitted; the huge-page cache is committed.
     using CentralMetaRange = Pipe<
       GlobalR,
       SubRange<PAL, SubRangeRatioBits>, // Use SubRange to introduce guard
