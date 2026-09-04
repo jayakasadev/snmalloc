@@ -3,6 +3,13 @@
 #include "../mem/mem.h"
 #include "threadalloc.h"
 
+#ifdef SNMALLOC_PROFILE
+// The alloc-side hook bodies live in profile/record.h.  Already pulled in via
+// backend_helpers.h, but re-included here so any TU that instantiates one of
+// the wrappers below picks up the template definition at the point of use.
+#  include "../profile/record.h"
+#endif
+
 namespace snmalloc
 {
   template<SNMALLOC_CONCEPT(IsConfig) Config_ = Config>
@@ -331,24 +338,33 @@ namespace snmalloc
   SNMALLOC_FAST_PATH_INLINE void* alloc()
   {
     constexpr size_t sz = aligned_size(align, size);
+    void* p;
     if constexpr (is_small_sizeclass(sz))
     {
       constexpr auto sc = size_to_sizeclass_const(sz);
-      return ThreadAlloc::get().template alloc<Conts, ThreadAlloc::CheckInit>(
-        sc);
+      p = ThreadAlloc::get().template alloc<Conts, ThreadAlloc::CheckInit>(sc);
     }
     else
     {
-      return ThreadAlloc::get().template alloc<Conts, ThreadAlloc::CheckInit>(
-        sz);
+      p = ThreadAlloc::get().template alloc<Conts, ThreadAlloc::CheckInit>(sz);
     }
+    // Alloc chokepoint hook: the alloc-side counterpart to the H1 dealloc
+    // waist.  All public alloc entry points (malloc/calloc/realloc, operator
+    // new, jemalloc and Rust shims, BSD valloc/pvalloc, ...) funnel through
+    // the three wrappers in this file, so one hook per wrapper covers them
+    // all.  Runs after the inner alloc so the pointer is real and the pagemap
+    // sizeclass is current.  No-op when profiling is disabled.
+    profile::on_alloc<Config>(p, sz, sz);
+    return p;
   }
 
   template<typename Conts = Uninit, size_t align = 1>
   SNMALLOC_FAST_PATH_INLINE void* alloc(size_t size)
   {
-    return ThreadAlloc::get().alloc<Conts, ThreadAlloc::CheckInit>(
-      aligned_size(align, size));
+    const size_t sz = aligned_size(align, size);
+    void* p = ThreadAlloc::get().alloc<Conts, ThreadAlloc::CheckInit>(sz);
+    profile::on_alloc<Config>(p, size, sz);
+    return p;
   }
 
   /**
@@ -358,15 +374,20 @@ namespace snmalloc
   template<typename Conts = Uninit>
   SNMALLOC_FAST_PATH_INLINE void* alloc(smallsizeclass_t sizeclass)
   {
-    return ThreadAlloc::get().template alloc<Conts, ThreadAlloc::CheckInit>(
+    void* p = ThreadAlloc::get().template alloc<Conts, ThreadAlloc::CheckInit>(
       sizeclass);
+    const size_t sz = sizeclass_to_size(sizeclass);
+    profile::on_alloc<Config>(p, sz, sz);
+    return p;
   }
 
   template<typename Conts = Uninit>
   SNMALLOC_FAST_PATH_INLINE void* alloc_aligned(size_t align, size_t size)
   {
-    return ThreadAlloc::get().alloc<Conts, ThreadAlloc::CheckInit>(
-      aligned_size(align, size));
+    const size_t sz = aligned_size(align, size);
+    void* p = ThreadAlloc::get().alloc<Conts, ThreadAlloc::CheckInit>(sz);
+    profile::on_alloc<Config>(p, size, sz);
+    return p;
   }
 
   SNMALLOC_API void dealloc(void* p)
