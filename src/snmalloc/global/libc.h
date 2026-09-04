@@ -6,6 +6,10 @@
 #include <errno.h>
 #include <string.h>
 
+#ifdef SNMALLOC_PROFILE
+#  include "../profile/record.h"
+#endif
+
 namespace snmalloc::libc
 {
   SNMALLOC_SLOW_PATH inline void* set_error(int err = ENOMEM)
@@ -108,6 +112,14 @@ namespace snmalloc::libc
     // Keep the current allocation if the given size is in the same sizeclass.
     if (sz == round_size(size))
     {
+      // In-place realloc fast path: the same pointer is returned with a
+      // different requested size that lands in the same sizeclass.  If this
+      // allocation was sampled at alloc time, update the persisted slot and
+      // broadcast a Resize event; unsampled allocations short-circuit cheaply.
+      // Out-of-place realloc (the path below) is intentionally not hooked: it
+      // is logically alloc + memcpy + dealloc, and those hooks already produce
+      // the correct event stream.  No-op when profiling is disabled.
+      snmalloc::profile::on_realloc<snmalloc::Config>(ptr, size, sz);
       return ptr;
     }
 
