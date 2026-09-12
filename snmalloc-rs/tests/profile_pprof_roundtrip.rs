@@ -95,6 +95,8 @@ const PPROF_RAW_MARKERS: &[&str] = &[
     "Samples:",
     "sample_type",
     "PeriodType",
+    "inuse_space",
+    "inuse_objects",
     "alloc_space",
     "alloc_objects",
 ];

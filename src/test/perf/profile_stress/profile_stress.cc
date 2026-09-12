@@ -61,10 +61,18 @@
 #  include <snmalloc/backend/globalconfig.h>
 #  include <snmalloc/profile/profile.h>
 #  include <snmalloc/profile/record.h>
+#  ifdef SNMALLOC_PROFILE_SECONDARY_STORAGE
+#    include <snmalloc/profile/spike_secondary.h>
+#  endif
 #  include <snmalloc/snmalloc_core.h>
 
 namespace snmalloc
 {
+#  ifdef SNMALLOC_PROFILE_SECONDARY_STORAGE
+  using Config = snmalloc::StandardConfigClientMeta<
+    NoClientMetaDataProvider,
+    profile::spike::ProfileSecondaryAllocator>;
+#  else
   // Profile-enabled Config: lazy array provider that stores a
   // std::atomic<SampledAlloc*> per allocation.  This flips
   // config_has_profile_slot_v<Config> to true so the dealloc hooks and
@@ -73,6 +81,7 @@ namespace snmalloc
   // profile_integration.cc.
   using Config = snmalloc::StandardConfigClientMeta<
     LazyArrayClientMetaDataProvider<std::atomic<profile::SampledAlloc*>>>;
+#  endif
 } // namespace snmalloc
 
 #  define SNMALLOC_PROVIDE_OWN_CONFIG

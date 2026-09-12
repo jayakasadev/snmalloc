@@ -102,9 +102,13 @@ struct DecodedProfile {
     location_count: usize,
     function_count: usize,
     strings: Vec<String>,
+    inuse_objects_total: i64,
+    inuse_space_total: i64,
     alloc_space_total: i64,
     default_sample_type: Option<i64>,
     alloc_objects_total: i64,
+    period_type: Option<(i64, i64)>,
+    period: Option<i64>,
 }
 
 fn decode_profile(buf: &[u8]) -> DecodedProfile {
@@ -125,9 +129,15 @@ fn decode_profile(buf: &[u8]) -> DecodedProfile {
                 }
             });
             if let Some(v) = values.first() {
-                out.alloc_objects_total += *v;
+                out.inuse_objects_total += *v;
             }
             if let Some(v) = values.get(1) {
+                out.inuse_space_total += *v;
+            }
+            if let Some(v) = values.get(2) {
+                out.alloc_objects_total += *v;
+            }
+            if let Some(v) = values.get(3) {
                 out.alloc_space_total += *v;
             }
         }
@@ -136,6 +146,24 @@ fn decode_profile(buf: &[u8]) -> DecodedProfile {
         (6, WIRE_TYPE_LEN) => {
             out.strings
                 .push(String::from_utf8_lossy(payload).into_owned());
+        }
+        (11, WIRE_TYPE_LEN) => {
+            let mut ids = (0i64, 0i64);
+            walk(payload, |pf, pw, pp| {
+                if pw == WIRE_TYPE_VARINT {
+                    let (v, _) = read_varint(pp);
+                    match pf {
+                        1 => ids.0 = v as i64,
+                        2 => ids.1 = v as i64,
+                        _ => {}
+                    }
+                }
+            });
+            out.period_type = Some(ids);
+        }
+        (12, WIRE_TYPE_VARINT) => {
+            let (v, _) = read_varint(payload);
+            out.period = Some(v as i64);
         }
         (14, WIRE_TYPE_VARINT) => {
             let (v, _) = read_varint(payload);
@@ -174,8 +202,8 @@ fn write_pprof_smoke() {
 
     let decoded = decode_profile(&buf);
     assert_eq!(
-        decoded.sample_type_count, 2,
-        "must emit exactly two sample_type axes; got {}",
+        decoded.sample_type_count, 4,
+        "must emit exactly four sample_type axes; got {}",
         decoded.sample_type_count
     );
     assert_eq!(
@@ -195,7 +223,15 @@ fn write_pprof_smoke() {
     );
     assert!(!decoded.strings.is_empty());
     assert_eq!(decoded.strings[0], "");
-    for needle in &["alloc_objects", "count", "alloc_space", "bytes"] {
+    for needle in &[
+        "inuse_objects",
+        "inuse_space",
+        "alloc_objects",
+        "count",
+        "alloc_space",
+        "bytes",
+        "space",
+    ] {
         assert!(
             decoded.strings.iter().any(|s| s == needle),
             "string table missing required entry {:?}; got: {:?}",
@@ -207,13 +243,20 @@ fn write_pprof_smoke() {
         .default_sample_type
         .expect("default_sample_type missing");
     assert_eq!(
-        decoded.strings[dst as usize], "alloc_space",
-        "default_sample_type must point at \"alloc_space\""
+        decoded.strings[dst as usize], "inuse_space",
+        "default_sample_type must point at \"inuse_space\""
+    );
+    let (period_type, period_unit) = decoded.period_type.expect("period_type missing");
+    assert_eq!(decoded.strings[period_type as usize], "space");
+    assert_eq!(decoded.strings[period_unit as usize], "bytes");
+    assert_eq!(decoded.period, Some(RATE as i64));
+    assert_eq!(
+        decoded.inuse_objects_total, decoded.alloc_objects_total,
+        "live alloc_objects must mirror inuse_objects"
     );
     assert_eq!(
-        decoded.alloc_objects_total as usize,
-        snap.len(),
-        "alloc_objects axis must equal sample count"
+        decoded.inuse_space_total, decoded.alloc_space_total,
+        "live alloc_space must mirror inuse_space"
     );
 
     cleanup();
@@ -237,14 +280,18 @@ fn write_pprof_empty_snapshot() {
     assert_eq!(decoded.sample_count, 0);
     assert_eq!(decoded.location_count, 0);
     assert_eq!(decoded.function_count, 0);
-    assert_eq!(decoded.sample_type_count, 2);
+    assert_eq!(decoded.sample_type_count, 4);
     assert!(decoded.default_sample_type.is_some());
+    assert!(decoded.strings.iter().any(|s| s == "inuse_space"));
+    assert!(decoded.strings.iter().any(|s| s == "inuse_objects"));
     assert!(decoded.strings.iter().any(|s| s == "alloc_space"));
     assert!(decoded.strings.iter().any(|s| s == "alloc_objects"));
+    assert!(decoded.period_type.is_some());
+    assert!(decoded.period.is_some());
 }
 
 #[test]
-fn pprof_total_weight_matches_total_allocated_bytes() {
+fn pprof_inuse_space_matches_tcmalloc_weight_identity() {
     let _lock = workload_lock();
     let a = SnMalloc::new();
     if !a.profiling_supported() {
@@ -258,14 +305,82 @@ fn pprof_total_weight_matches_total_allocated_bytes() {
         .expect("Vec<u8> write is infallible");
 
     let decoded = decode_profile(&buf);
-    assert_eq!(
-        decoded.alloc_space_total as u128,
-        snap.total_allocated_bytes(),
-        "sum of alloc_space axis ({}) does not equal \
-         total_allocated_bytes ({})",
-        decoded.alloc_space_total,
-        snap.total_allocated_bytes()
-    );
+    let expected: u128 = snap
+        .samples()
+        .iter()
+        .map(|s| {
+            (s.weight as u128).saturating_mul(s.allocated_size as u128)
+                / (s.requested_size as u128 + 1)
+        })
+        .sum();
+    assert_eq!(decoded.inuse_space_total as u128, expected);
+    assert_eq!(decoded.alloc_space_total as u128, expected);
 
     cleanup();
+}
+
+#[cfg(feature = "symbolicate")]
+#[inline(never)]
+unsafe fn allocation_bridge(a: &SnMalloc, layout: Layout) -> *mut u8 {
+    // SAFETY: forwarded unchanged to the caller, which owns the allocation.
+    std::hint::black_box(unsafe { a.alloc(layout) })
+}
+
+#[cfg(feature = "symbolicate")]
+#[inline(never)]
+unsafe fn app_alloc(a: &SnMalloc, layout: Layout) -> *mut u8 {
+    // SAFETY: forwarded unchanged to the caller, which owns the allocation.
+    std::hint::black_box(unsafe { allocation_bridge(a, layout) })
+}
+
+#[cfg(feature = "symbolicate")]
+#[test]
+fn pprof_stack_starts_at_application_allocation_site() {
+    let _lock = workload_lock();
+    let a = SnMalloc::new();
+    if !a.profiling_supported() {
+        return;
+    }
+
+    let saved = a.sampling_rate();
+    a.set_sampling_rate(1);
+    let layout = Layout::from_size_align(SIZE, 8).expect("valid layout");
+    let mut ptrs = Vec::with_capacity(256);
+    for _ in 0..256 {
+        // SAFETY: every returned pointer is released below with the same layout.
+        let p = unsafe { app_alloc(&a, layout) };
+        assert!(!p.is_null());
+        ptrs.push(p);
+    }
+
+    let profile = a.snapshot();
+    let mut buf = Vec::new();
+    profile
+        .write_pprof(&mut buf, Weight::Allocated)
+        .expect("Vec<u8> write is infallible");
+    let decoded = decode_profile(&buf);
+
+    assert!(
+        decoded
+            .strings
+            .iter()
+            .any(|name| name.contains("app_alloc")),
+        "application allocation helper missing from pprof strings: {:?}",
+        decoded.strings
+    );
+    for name in &decoded.strings {
+        assert!(
+            !name.starts_with("snmalloc::")
+                && !name.starts_with("snmalloc_rs::")
+                && !name.starts_with("snmalloc_sys::")
+                && !name.starts_with("sn_rust_"),
+            "allocator frame was not stripped from pprof stack: {name}"
+        );
+    }
+
+    for p in ptrs {
+        // SAFETY: each pointer came from app_alloc with this layout.
+        unsafe { a.dealloc(p, layout) };
+    }
+    a.set_sampling_rate(saved);
 }

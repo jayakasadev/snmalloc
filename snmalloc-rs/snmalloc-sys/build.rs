@@ -78,6 +78,8 @@ struct BuildFeatures {
     pageid: bool,
     gwp_asan: bool,
     profiling: bool,
+    profile_refill_sampling: bool,
+    profile_secondary_storage: bool,
 }
 
 impl BuildConfig {
@@ -382,6 +384,10 @@ impl BuildFeatures {
             pageid: cfg!(feature = "pageid"),
             gwp_asan: cfg!(feature = "gwp-asan"),
             profiling: cfg!(feature = "profiling"),
+            profile_refill_sampling: cfg!(feature = "profile-refill-sampling")
+                || cfg!(feature = "profile-refill-secondary"),
+            profile_secondary_storage: cfg!(feature = "profile-secondary-storage")
+                || cfg!(feature = "profile-refill-secondary"),
         }
     }
 }
@@ -617,6 +623,21 @@ fn configure_platform(config: &mut BuildConfig) {
         #[cfg(not(feature = "build_cc"))]
         config.builder.define("SNMALLOC_PROFILE", "ON");
     }
+
+    config
+        .builder
+        .define_bool(
+            "SNMALLOC_PROFILE_REFILL_SAMPLING",
+            config.features.profile_refill_sampling,
+        )
+        .define_bool(
+            "SNMALLOC_PROFILE_SECONDARY_STORAGE",
+            config.features.profile_secondary_storage,
+        )
+        .define_bool(
+            "SNMALLOC_PROFILE_REFILL_SECONDARY",
+            config.features.profile_refill_sampling && config.features.profile_secondary_storage,
+        );
 
     if config.features.gwp_asan {
         config

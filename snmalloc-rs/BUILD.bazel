@@ -52,6 +52,27 @@ snmalloc_rs_profiling_library(
     flate2_dep = "@crates//:flate2",
 )
 
+rust_library(
+    name = "snmalloc_rs_profile_refill_secondary",
+    srcs = _CRATE_SRCS,
+    aliases = {
+        "//snmalloc-rs/snmalloc-sys:snmalloc_sys_profile_refill_secondary": "snmalloc_sys",
+    },
+    crate_features = [
+        "profiling",
+        "profile-refill-sampling",
+        "profile-secondary-storage",
+        "profile-refill-secondary",
+    ],
+    crate_name = "snmalloc_rs",
+    crate_root = _CRATE_ROOT,
+    edition = "2021",
+    deps = [
+        "//snmalloc-rs/snmalloc-sys:snmalloc_sys_profile_refill_secondary",
+        "@crates//:flate2",
+    ],
+)
+
 # Profiling + symbolicate build (Cargo features `profiling`, `symbolicate`).
 # Same `@crates` caveat as `:snmalloc_rs_profiling` above. Same C archive too,
 # since the symbolicator is Rust-side only, plus `backtrace` so

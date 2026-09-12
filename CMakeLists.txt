@@ -33,6 +33,17 @@ option(SNMALLOC_ENABLE_FUZZING "Enable fuzzing instrumentation tests" OFF)
 option(SNMALLOC_USE_SELF_VENDORED_STL "Avoid using system STL" OFF)
 option(SNMALLOC_COVERAGE "Build with clang source-based coverage instrumentation" OFF)
 option(SNMALLOC_PROFILE "Build with heap profiling support" OFF)
+option(SNMALLOC_PROFILE_REFILL_SAMPLING "Sample small allocations at freelist refill boundaries" OFF)
+option(SNMALLOC_PROFILE_SECONDARY_STORAGE "Store profile samples outside the main heap" OFF)
+option(SNMALLOC_PROFILE_REFILL_SECONDARY "Enable refill sampling with secondary sample storage" OFF)
+if (SNMALLOC_PROFILE_REFILL_SECONDARY)
+  set(SNMALLOC_PROFILE_REFILL_SAMPLING ON CACHE BOOL "" FORCE)
+  set(SNMALLOC_PROFILE_SECONDARY_STORAGE ON CACHE BOOL "" FORCE)
+endif()
+if ((SNMALLOC_PROFILE_REFILL_SAMPLING OR SNMALLOC_PROFILE_SECONDARY_STORAGE)
+    AND NOT SNMALLOC_PROFILE)
+  message(FATAL_ERROR "Experimental profile options require SNMALLOC_PROFILE=ON")
+endif()
 # Allocator stats, in two tiers:
 #   BASIC -- frontend fast/slow path counters, backend commit/decommit,
 #            largebuddy free-chunk histogram.
@@ -486,6 +497,9 @@ endfunction()
 add_as_define(SNMALLOC_QEMU_WORKAROUND)
 add_as_define(SNMALLOC_TRACING)
 add_as_define(SNMALLOC_PROFILE)
+add_as_define(SNMALLOC_PROFILE_REFILL_SAMPLING)
+add_as_define(SNMALLOC_PROFILE_SECONDARY_STORAGE)
+add_as_define(SNMALLOC_PROFILE_REFILL_SECONDARY)
 add_as_define(SNMALLOC_STATS)
 # Tiered stats.  Resolved above: SNMALLOC_STATS implies BASIC, and FULL
 # also enables BASIC.

@@ -120,7 +120,8 @@ namespace snmalloc::profile
         last_sample_ = nullptr;
         return false;
       }
-      return record_alloc_slow(alloc_addr, requested_size, allocated_size);
+      return record_alloc_slow(
+        alloc_addr, requested_size, allocated_size, true);
     }
 
     SNMALLOC_FAST_PATH_INLINE bool record_alloc(size_t requested_size) noexcept
@@ -139,11 +140,12 @@ namespace snmalloc::profile
       uintptr_t alloc_addr,
       size_t requested_size,
       size_t allocated_size,
-      int64_t& counter_inout) noexcept
+      int64_t& counter_inout,
+      bool publish = true) noexcept
     {
       hot_.bytes_until_sample = counter_inout;
       const bool fired =
-        record_alloc_slow(alloc_addr, requested_size, allocated_size);
+        record_alloc_slow(alloc_addr, requested_size, allocated_size, publish);
       counter_inout = hot_.bytes_until_sample;
       return fired;
     }
@@ -206,7 +208,8 @@ namespace snmalloc::profile
     SNMALLOC_SLOW_PATH bool record_alloc_slow(
       uintptr_t alloc_addr,
       size_t requested_size,
-      size_t allocated_size) noexcept
+      size_t allocated_size,
+      bool publish) noexcept
     {
       // Bail if this thread is already inside the sampler, e.g. because the
       // stack walker allocated on first use. The counter stays negative, so
@@ -284,7 +287,8 @@ namespace snmalloc::profile
       node->stack_depth = static_cast<uint8_t>(
         snmalloc::profile::stack_walk(node->stack, MaxStackFrames, 1));
 
-      SamplerGlobals::list().push(node);
+      if (publish)
+        SamplerGlobals::list().push(node);
       last_sample_ = node;
       return true;
     }
@@ -413,7 +417,10 @@ namespace snmalloc::profile
    * `tl_sampler.last_sample()` holds the published node.
    */
   SNMALLOC_FAST_PATH_INLINE bool tl_record_alloc(
-    uintptr_t alloc_addr, size_t requested_size, size_t allocated_size) noexcept
+    uintptr_t alloc_addr,
+    size_t requested_size,
+    size_t allocated_size,
+    bool publish = true) noexcept
   {
     bytes_until_sample -= static_cast<int64_t>(requested_size);
     if (SNMALLOC_LIKELY(bytes_until_sample > 0))
@@ -422,6 +429,6 @@ namespace snmalloc::profile
     // The sampler updates the counter through this reference, so the fast
     // path picks up the next interval.
     return tl_sampler.record_alloc_from_namespace_tls(
-      alloc_addr, requested_size, allocated_size, bytes_until_sample);
+      alloc_addr, requested_size, allocated_size, bytes_until_sample, publish);
   }
 } // namespace snmalloc::profile

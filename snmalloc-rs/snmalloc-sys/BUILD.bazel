@@ -37,3 +37,19 @@ rust_library(
         "//:snmalloc-rs-profile",
     ],
 )
+
+rust_library(
+    name = "snmalloc_sys_profile_refill_secondary",
+    srcs = _CRATE_SRCS,
+    crate_features = [
+        "profiling",
+        "profile-refill-sampling",
+        "profile-secondary-storage",
+        "profile-refill-secondary",
+    ],
+    crate_name = "snmalloc_sys",
+    edition = "2021",
+    deps = [
+        "//:snmalloc-rs-profile-refill-secondary",
+    ],
+)

@@ -83,9 +83,13 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt::Write as _;
 
+#[cfg(feature = "symbolicate")]
+use std::collections::HashMap;
 use std::io;
 use std::io::Write;
 
+#[cfg(feature = "symbolicate")]
+use crate::profile::{is_allocator_frame_name, ResolvedFrame};
 use crate::profile::{BtSample, HeapProfile, Weight};
 
 mod load_bias;
@@ -93,6 +97,29 @@ use load_bias::load_bias;
 
 const WIRE_TYPE_VARINT: u32 = 0;
 const WIRE_TYPE_LEN: u32 = 2;
+
+#[cfg(feature = "symbolicate")]
+fn pprof_stack<'a>(
+    sample: &'a BtSample,
+    resolved: &HashMap<*const u8, ResolvedFrame>,
+) -> &'a [*const u8] {
+    let first_application_frame = sample.stack.iter().position(|frame| {
+        resolved
+            .get(frame)
+            .and_then(|r| r.name.as_deref())
+            .map(|name| !is_allocator_frame_name(name))
+            .unwrap_or(true)
+    });
+    match first_application_frame {
+        Some(first) => &sample.stack[first..],
+        None => &sample.stack[..1.min(sample.stack.len())],
+    }
+}
+
+#[cfg(not(feature = "symbolicate"))]
+fn pprof_stack(sample: &BtSample) -> &[*const u8] {
+    &sample.stack
+}
 
 /// Encode a u64 varint into `out`.
 fn varint(out: &mut Vec<u8>, mut value: u64) {
@@ -206,20 +233,23 @@ fn hex_addr(addr: usize) -> String {
 /// Write the [`HeapProfile`] as a pprof Profile protobuf message
 /// into `w`.
 ///
-/// The emitted Profile has two sample-type axes:
+/// The emitted Profile has the four live-heap sample-type axes used by
+/// tcmalloc-compatible HEAP consumers:
 ///
-/// 1. `("alloc_objects", "count")` — always `1` per sample. Lets
-///  pprof aggregate by *sample count* (i.e. distinct sampled
-///  allocations) as well as by bytes.
-/// 2. `("alloc_space", "bytes")` — the per-sample byte contribution
-///  under the requested [`Weight`] projection. Summing this axis
-///  across all samples equals [`HeapProfile::total_allocated_bytes`]
-///  (for `Weight::Allocated`) or [`HeapProfile::total_requested_bytes`]
-///  (for `Weight::Requested`).
+/// 1. `("inuse_objects", "count")`
+/// 2. `("inuse_space", "bytes")`
+/// 3. `("alloc_objects", "count")`
+/// 4. `("alloc_space", "bytes")`
 ///
-/// `default_sample_type` is set to `alloc_space` so that pprof's
-/// `top` / `web` views default to the bytes view, matching what most
-/// heap-attribution dashboards want.
+/// This is a live snapshot, so the `alloc_*` compatibility values equal
+/// their `inuse_*` counterparts. Object and byte values use the sampler's
+/// requested-byte Poisson weight:
+/// `objects = weight / (requested_size + 1)` and
+/// `space = weight * allocated_size / (requested_size + 1)`.
+///
+/// `default_sample_type` is `inuse_space`. `period_type` is
+/// `("space", "bytes")`, and `period` is the current uniform sampling
+/// interval at encoding time.
 ///
 /// The output isn't gzipped. See the module-level docs for the
 /// rationale.
@@ -231,25 +261,27 @@ fn hex_addr(addr: usize) -> String {
 /// the input.
 pub(crate) fn write_pprof<W: Write>(
     profile: &HeapProfile,
-    weight: Weight,
+    _weight: Weight,
     w: &mut W,
 ) -> io::Result<()> {
-    write_pprof_with_bias(profile, weight, load_bias(), w)
+    write_pprof_with_bias(profile, load_bias(), w)
 }
 
 /// [`write_pprof`] with an explicit load bias.
 fn write_pprof_with_bias<W: Write>(
     profile: &HeapProfile,
-    weight: Weight,
     bias: Option<usize>,
     w: &mut W,
 ) -> io::Result<()> {
     let mut strings = StringTable::new();
 
-    let s_alloc_objects = strings.intern("alloc_objects");
+    let s_inuse_objects = strings.intern("inuse_objects");
     let s_count = strings.intern("count");
-    let s_alloc_space = strings.intern("alloc_space");
+    let s_inuse_space = strings.intern("inuse_space");
     let s_bytes = strings.intern("bytes");
+    let s_alloc_objects = strings.intern("alloc_objects");
+    let s_alloc_space = strings.intern("alloc_space");
+    let s_space = strings.intern("space");
 
     #[cfg(feature = "symbolicate")]
     let resolved = profile.symbolize();
@@ -263,7 +295,11 @@ fn write_pprof_with_bias<W: Write>(
     let mut locations_buf: Vec<Vec<u8>> = Vec::new();
 
     for s in profile.samples() {
-        for &frame in &s.stack {
+        #[cfg(feature = "symbolicate")]
+        let stack = pprof_stack(s, &resolved);
+        #[cfg(not(feature = "symbolicate"))]
+        let stack = pprof_stack(s);
+        for &frame in stack {
             let addr = frame as usize;
             if addr_to_loc.contains_key(&addr) {
                 continue;
@@ -317,8 +353,11 @@ fn write_pprof_with_bias<W: Write>(
 
     let mut samples_buf: Vec<Vec<u8>> = Vec::with_capacity(profile.samples().len());
     for s in profile.samples() {
-        let loc_ids: Vec<u64> = s
-            .stack
+        #[cfg(feature = "symbolicate")]
+        let stack = pprof_stack(s, &resolved);
+        #[cfg(not(feature = "symbolicate"))]
+        let stack = pprof_stack(s);
+        let loc_ids: Vec<u64> = stack
             .iter()
             .map(|&p| {
                 *addr_to_loc
@@ -326,9 +365,9 @@ fn write_pprof_with_bias<W: Write>(
                     .expect("every frame address was indexed in step 1")
             })
             .collect();
-        let alloc_objects: i64 = 1;
-        let alloc_space: i64 = sample_weight(s, weight) as i64;
-        let values: [i64; 2] = [alloc_objects, alloc_space];
+        let inuse_objects = sample_object_weight(s) as i64;
+        let inuse_space = sample_allocated_weight(s) as i64;
+        let values: [i64; 4] = [inuse_objects, inuse_space, inuse_objects, inuse_space];
 
         let mut sample_buf: Vec<u8> = Vec::new();
         write_packed_uint64(&mut sample_buf, 1, &loc_ids);
@@ -338,6 +377,18 @@ fn write_pprof_with_bias<W: Write>(
 
     let mut out: Vec<u8> = Vec::new();
 
+    {
+        let mut vt: Vec<u8> = Vec::new();
+        write_int64(&mut vt, 1, s_inuse_objects as i64);
+        write_int64(&mut vt, 2, s_count as i64);
+        write_bytes(&mut out, 1, &vt);
+    }
+    {
+        let mut vt: Vec<u8> = Vec::new();
+        write_int64(&mut vt, 1, s_inuse_space as i64);
+        write_int64(&mut vt, 2, s_bytes as i64);
+        write_bytes(&mut out, 1, &vt);
+    }
     {
         let mut vt: Vec<u8> = Vec::new();
         write_int64(&mut vt, 1, s_alloc_objects as i64);
@@ -363,7 +414,14 @@ fn write_pprof_with_bias<W: Write>(
     for s in &strings.strings {
         write_bytes(&mut out, 6, s.as_bytes());
     }
-    write_int64(&mut out, 14, s_alloc_space as i64);
+    {
+        let mut period_type: Vec<u8> = Vec::new();
+        write_int64(&mut period_type, 1, s_space as i64);
+        write_int64(&mut period_type, 2, s_bytes as i64);
+        write_bytes(&mut out, 11, &period_type);
+    }
+    write_int64(&mut out, 12, crate::SnMalloc::new().sampling_rate() as i64);
+    write_int64(&mut out, 14, s_inuse_space as i64);
 
     w.write_all(&out)
 }
@@ -385,20 +443,12 @@ fn corrected_address(addr: usize, bias: Option<usize>) -> u64 {
     }
 }
 
-fn sample_weight(s: &BtSample, weight: Weight) -> u128 {
-    match weight {
-        Weight::Requested => s.weight as u128,
-        Weight::Allocated => {
-            if s.requested_size == 0 {
-                0
-            } else {
-                let w = s.weight as u128;
-                let a = s.allocated_size as u128;
-                let r = s.requested_size as u128;
-                w.saturating_mul(a) / r
-            }
-        }
-    }
+fn sample_object_weight(s: &BtSample) -> u128 {
+    (s.weight as u128) / (s.requested_size as u128 + 1)
+}
+
+fn sample_allocated_weight(s: &BtSample) -> u128 {
+    (s.weight as u128).saturating_mul(s.allocated_size as u128) / (s.requested_size as u128 + 1)
 }
 
 #[cfg(test)]
@@ -433,7 +483,15 @@ mod tests {
         assert!(!buf.is_empty(), "empty profile produced zero bytes");
 
         let bytes = &buf[..];
-        for needle in &["alloc_objects", "count", "alloc_space", "bytes"] {
+        for needle in &[
+            "inuse_objects",
+            "inuse_space",
+            "alloc_objects",
+            "count",
+            "alloc_space",
+            "bytes",
+            "space",
+        ] {
             assert!(
                 bytes.windows(needle.len()).any(|w| w == needle.as_bytes()),
                 "expected string {:?} in empty Profile output",
@@ -443,7 +501,7 @@ mod tests {
     }
 
     #[test]
-    fn alloc_space_axis_matches_total_allocated_bytes() {
+    fn inuse_axes_use_tcmalloc_requested_byte_identity() {
         let p = HeapProfile::from_samples(vec![
             BtSample {
                 alloc_ptr: core::ptr::null(),
@@ -463,12 +521,15 @@ mod tests {
         let mut buf: Vec<u8> = Vec::new();
         write_pprof(&p, Weight::Allocated, &mut buf).unwrap();
 
-        let total = decode_alloc_space_sum(&buf);
-        assert_eq!(total, p.total_allocated_bytes() as i64);
+        let (objects, space) = decode_inuse_sums(&buf);
+        let expected_objects = 4096 / 65 + 8192 / 101;
+        let expected_space = 4096 * 64 / 65 + 8192 * 128 / 101;
+        assert_eq!(objects, expected_objects);
+        assert_eq!(space, expected_space);
     }
 
     #[test]
-    fn alloc_space_axis_matches_total_requested_bytes() {
+    fn pprof_always_uses_allocated_space_projection() {
         let p = HeapProfile::from_samples(vec![BtSample {
             alloc_ptr: core::ptr::null(),
             requested_size: 100,
@@ -479,12 +540,12 @@ mod tests {
         let mut buf: Vec<u8> = Vec::new();
         write_pprof(&p, Weight::Requested, &mut buf).unwrap();
 
-        let total = decode_alloc_space_sum(&buf);
-        assert_eq!(total, p.total_requested_bytes() as i64);
+        let (_, space) = decode_inuse_sums(&buf);
+        assert_eq!(space, 8192 * 128 / 101);
     }
 
-    fn decode_alloc_space_sum(buf: &[u8]) -> i64 {
-        let mut sum: i64 = 0;
+    fn decode_inuse_sums(buf: &[u8]) -> (i64, i64) {
+        let mut sums = (0i64, 0i64);
         let mut i: usize = 0;
         while i < buf.len() {
             let (tag, n) = read_varint(&buf[i..]);
@@ -496,7 +557,9 @@ mod tests {
                     let (len, n) = read_varint(&buf[i..]);
                     i += n;
                     let end = i + len as usize;
-                    sum += decode_sample_alloc_space(&buf[i..end]);
+                    let sample = decode_sample_inuse(&buf[i..end]);
+                    sums.0 += sample.0;
+                    sums.1 += sample.1;
                     i = end;
                 }
                 (_, WIRE_TYPE_LEN) => {
@@ -511,10 +574,10 @@ mod tests {
                 _ => panic!("unsupported wire type {} for field {}", wire, field),
             }
         }
-        sum
+        sums
     }
 
-    fn decode_sample_alloc_space(buf: &[u8]) -> i64 {
+    fn decode_sample_inuse(buf: &[u8]) -> (i64, i64) {
         let mut i: usize = 0;
         while i < buf.len() {
             let (tag, n) = read_varint(&buf[i..]);
@@ -534,7 +597,7 @@ mod tests {
                         values.push(v as i64);
                     }
                     if values.len() >= 2 {
-                        return values[1];
+                        return (values[0], values[1]);
                     }
                     i = end;
                 }
@@ -550,7 +613,7 @@ mod tests {
                 _ => panic!("unsupported wire type {} for field {}", wire, field),
             }
         }
-        0
+        (0, 0)
     }
 
     fn read_varint(buf: &[u8]) -> (u64, usize) {
@@ -721,7 +784,7 @@ mod tests {
         }]);
 
         let mut buf: Vec<u8> = Vec::new();
-        write_pprof_with_bias(&p, Weight::Allocated, Some(bias), &mut buf).unwrap();
+        write_pprof_with_bias(&p, Some(bias), &mut buf).unwrap();
 
         let mut got = decode_location_addresses(&buf);
         got.sort_unstable();
@@ -749,7 +812,7 @@ mod tests {
         }]);
 
         let mut buf: Vec<u8> = Vec::new();
-        write_pprof_with_bias(&p, Weight::Allocated, None, &mut buf).unwrap();
+        write_pprof_with_bias(&p, None, &mut buf).unwrap();
 
         let got = decode_location_addresses(&buf);
         assert_eq!(got, vec![raw_addr as u64]);

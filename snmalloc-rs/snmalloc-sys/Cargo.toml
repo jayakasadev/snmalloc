@@ -68,3 +68,9 @@ check-loads = []
 pageid = []
 gwp-asan = []
 profiling = []
+profile-refill-sampling = ["profiling"]
+profile-secondary-storage = ["profiling"]
+profile-refill-secondary = [
+    "profile-refill-sampling",
+    "profile-secondary-storage",
+]

@@ -797,13 +797,22 @@ impl HeapProfile {
     /// [Parca](https://www.parca.dev/), and the Datadog continuous
     /// profiler. Two sample-type axes are emitted:
     ///
-    /// - `("alloc_objects", "count")` — one count per sampled
-    ///  allocation.
-    /// - `("alloc_space", "bytes")` — per-sample bytes under the
-    ///  given [`Weight`] projection. The default of
-    ///  [`Weight::Allocated`] matches the rest of the snmalloc
-    ///  profile surface; sum of this axis equals
-    ///  [`HeapProfile::total_allocated_bytes`].
+    /// - `("inuse_objects", "count")`
+    /// - `("inuse_space", "bytes")`
+    /// - `("alloc_objects", "count")`
+    /// - `("alloc_space", "bytes")`
+    ///
+    /// This is a live snapshot, so each `alloc_*` value mirrors its
+    /// `inuse_*` value. Objects are weighted by
+    /// `weight / (requested_size + 1)` and space by
+    /// `weight * allocated_size / (requested_size + 1)`, matching
+    /// tcmalloc's requested-byte Poisson identity. The preferred sample
+    /// type is `inuse_space`; the pprof period is the current sampling
+    /// interval in bytes.
+    ///
+    /// The `weight` argument is retained for API compatibility. HEAP pprof
+    /// output always uses allocated in-use space; choose a [`Weight`]
+    /// projection only for flamegraph output and aggregate helpers.
     ///
     /// Without the `symbolicate` Cargo feature, frame functions are
     /// named by their hex code-pointer (`"0x000000010a4b9c30"`) and
@@ -824,7 +833,7 @@ impl HeapProfile {
     /// This call is total: it emits a valid (but tiny) Profile even
     /// on an empty snapshot — including the profiling-feature-off
     /// build, where every snapshot is empty by construction. An
-    /// empty pprof Profile still carries the two `sample_type` axes
+    /// empty pprof Profile still carries the four `sample_type` axes
     /// and the `default_sample_type` hint so consumers render it
     /// cleanly rather than rejecting it.
     ///
@@ -871,9 +880,8 @@ impl HeapProfile {
     /// Semantically equivalent to feeding the byte stream produced by
     /// [`HeapProfile::write_pprof`] through `flate2::write::GzEncoder`:
     /// the decoded payload is identical to the uncompressed pprof
-    /// output, including the two `sample_type` axes, the
-    /// `default_sample_type` hint, and the per-sample weight chosen by
-    /// the [`Weight`] argument. Round-tripping
+    /// output, including the four `sample_type` axes and the
+    /// `default_sample_type` hint. Round-tripping
     /// `write_pprof_gz(w, weight)` through `flate2::read::GzDecoder`
     /// yields exactly the same bytes as `write_pprof(w, weight)`.
     ///
@@ -1056,11 +1064,12 @@ fn warn_callsite_unsymbolicated_once() {}
 /// occasionally show up (stripped binaries, custom symbol
 /// providers); recognising both keeps the filter robust.
 #[cfg(feature = "symbolicate")]
-fn is_allocator_frame_name(name: &str) -> bool {
+pub(crate) fn is_allocator_frame_name(name: &str) -> bool {
     name.starts_with("snmalloc::")
         || name.starts_with("snmalloc_rs::")
         || name.starts_with("snmalloc_sys::")
         || name.starts_with("_ZN8snmalloc")
+        || name.starts_with("sn_rust_")
         || name.starts_with("__rust_alloc")
         || name.starts_with("__rust_dealloc")
         || name.starts_with("__rust_realloc")

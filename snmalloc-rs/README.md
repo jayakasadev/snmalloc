@@ -235,10 +235,17 @@ Then inspect with the standard pprof tooling:
 go tool pprof -http=:8080 heap.pb
 ```
 
-Two sample axes are written: `("alloc_objects", "count")` and
-`("alloc_space", "bytes")`. `Weight::Allocated` (the default) counts
-bytes the allocator handed back, including sizeclass slack;
-`Weight::Requested` counts bytes the caller asked for.
+Four live-heap axes are written: `inuse_objects`, `inuse_space`,
+`alloc_objects`, and `alloc_space`. The `alloc_*` values mirror the
+`inuse_*` values because a snapshot contains currently live allocations,
+not cumulative allocation history. `go tool pprof` defaults to
+`inuse_space`, which estimates the bytes the allocator handed back,
+including sizeclass slack. The profile period records the active sampling
+interval in bytes.
+
+The `Weight` argument remains for API compatibility; pprof HEAP output
+always uses the allocated-space projection. Use the `Weight` choices with
+flamegraph output and aggregate helpers.
 
 ### Symbolicated output
 

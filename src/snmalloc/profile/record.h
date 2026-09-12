@@ -24,6 +24,9 @@
 #include "sampled_alloc.h"
 #include "sampled_list.h"
 #include "sampler.h"
+#ifdef SNMALLOC_PROFILE_SECONDARY_STORAGE
+#  include "spike_secondary.h"
+#endif
 
 #include <atomic>
 #include <chrono>
@@ -280,6 +283,58 @@ namespace snmalloc::profile
     return &backing[index];
   }
 
+  SNMALLOC_FAST_PATH_INLINE void
+  cancel_prepared_alloc(SampledAlloc* sample) noexcept
+  {
+    if (sample == nullptr)
+      return;
+    SamplerGlobals::pool().release(sample);
+  }
+
+  /**
+   * Finish publishing a sample whose Poisson decision was made before the
+   * main-heap allocation. This does not touch a sampler countdown.
+   */
+  template<typename Config>
+  SNMALLOC_FAST_PATH_INLINE void finalize_prepared_alloc(
+    void* p, size_t requested, size_t allocated, SampledAlloc* sample) noexcept
+  {
+    if (sample == nullptr)
+      return;
+    if (p == nullptr)
+    {
+      cancel_prepared_alloc(sample);
+      return;
+    }
+
+    sample->alloc_addr = reinterpret_cast<uintptr_t>(p);
+    sample->requested_size.store(requested, std::memory_order_relaxed);
+    sample->allocated_size.store(allocated, std::memory_order_relaxed);
+    sample->alloc_ts_ns = lifetime_now_ns();
+
+    ProfileSlot* slot = find_or_install_profile_slot<Config>(p);
+    if (slot == nullptr)
+    {
+      cancel_prepared_alloc(sample);
+      return;
+    }
+
+    SampledAlloc* expected = nullptr;
+    if (!slot->compare_exchange_strong(
+          expected,
+          sample,
+          std::memory_order_release,
+          std::memory_order_relaxed))
+    {
+      cancel_prepared_alloc(sample);
+      return;
+    }
+
+    SamplerGlobals::list().push(sample);
+    ReentrancyGuard broadcast_guard;
+    AllocationSampleList::global().broadcast(*sample);
+  }
+
   /**
    * Alloc hook, called for every successful allocation. Ticks the sampler
    * and, when a sample fires, stores the node in `p`'s profile slot so the
@@ -405,10 +460,8 @@ namespace snmalloc::profile
         return;
       }
 
-      node->requested_size.store(
-        new_requested_size, std::memory_order_relaxed);
-      node->allocated_size.store(
-        new_allocated_size, std::memory_order_relaxed);
+      node->requested_size.store(new_requested_size, std::memory_order_relaxed);
+      node->allocated_size.store(new_allocated_size, std::memory_order_relaxed);
 
       // Broadcast from a local copy tagged `Resize`; the stored node stays
       // `Alloc` because only its size changed. Copy the payload only: the
@@ -436,28 +489,58 @@ namespace snmalloc::profile
   // also where the non-profile build's no-op versions live.
   template<typename Config>
   SNMALLOC_FAST_PATH_INLINE void
+  prepare_alloc(size_t requested, size_t allocated) noexcept
+  {
+#  if defined(SNMALLOC_PROFILE_SECONDARY_STORAGE) && \
+    !defined(SNMALLOC_PROFILE_REFILL_SAMPLING)
+    spike::prepare_current_countdown_sample(requested, allocated);
+#  else
+    UNUSED(requested, allocated);
+#  endif
+  }
+
+  template<typename Config>
+  SNMALLOC_FAST_PATH_INLINE void
   on_alloc(void* p, size_t requested, size_t allocated) noexcept
   {
+#  if defined(SNMALLOC_PROFILE_REFILL_SAMPLING) || \
+    defined(SNMALLOC_PROFILE_SECONDARY_STORAGE)
+    UNUSED(p, requested, allocated);
+#  else
     record_alloc<Config>(p, requested, allocated);
+#  endif
   }
 
   template<typename Config>
   SNMALLOC_FAST_PATH_INLINE void
   on_realloc(void* p, size_t requested, size_t allocated) noexcept
   {
+#  if defined(SNMALLOC_PROFILE_SECONDARY_STORAGE)
+    UNUSED(p, requested, allocated);
+#  else
     record_realloc<Config>(p, requested, allocated);
+#  endif
   }
 
   template<typename Config>
   SNMALLOC_FAST_PATH_INLINE void on_dealloc(void* p) noexcept
   {
+#  if defined(SNMALLOC_PROFILE_SECONDARY_STORAGE)
+    UNUSED(p);
+#  else
     record_dealloc<Config>(p);
+#  endif
   }
 
   template<typename Config>
   SNMALLOC_FAST_PATH_INLINE bool on_dealloc_peek(void* p) noexcept
   {
+#  if defined(SNMALLOC_PROFILE_SECONDARY_STORAGE)
+    UNUSED(p);
+    return true;
+#  else
     return record_dealloc_peek<Config>(p);
+#  endif
   }
 #endif
 } // namespace snmalloc::profile

@@ -51,15 +51,16 @@ extern "C" SNMALLOC_EXPORT void* SNMALLOC_NAME_MANGLE(rust_realloc)(
   size_t aligned_old_size = aligned_size(alignment, old_size),
          aligned_new_size = aligned_size(alignment, new_size);
   if (
+    !secondary_owns(ptr) &&
     size_to_sizeclass_full(aligned_old_size).raw() ==
-    size_to_sizeclass_full(aligned_new_size).raw())
+      size_to_sizeclass_full(aligned_new_size).raw())
   {
 #ifdef SNMALLOC_PROFILE
     // The allocation is staying put, so if it was sampled its recorded sizes
     // need updating and a Resize event broadcasting.  The out-of-place path
     // below needs no hook: its `alloc` and `dealloc` calls already report the
     // new and old pointers.
-    snmalloc::profile::record_realloc<snmalloc::Config>(
+    snmalloc::profile::on_realloc<snmalloc::Config>(
       ptr, new_size, aligned_new_size);
 #endif
     return ptr;
@@ -168,10 +169,8 @@ extern "C" SNMALLOC_EXPORT void* sn_rust_profile_snapshot_begin(void)
         return;
       SnRustProfileRawSample& out = snap->samples[idx];
       out.alloc_ptr = reinterpret_cast<void*>(node->alloc_addr);
-      out.requested_size =
-        node->requested_size.load(std::memory_order_relaxed);
-      out.allocated_size =
-        node->allocated_size.load(std::memory_order_relaxed);
+      out.requested_size = node->requested_size.load(std::memory_order_relaxed);
+      out.allocated_size = node->allocated_size.load(std::memory_order_relaxed);
       out.weight = static_cast<size_t>(node->weight);
       const size_t depth = node->stack_depth <= SNMALLOC_PROFILE_STACK_FRAMES ?
         node->stack_depth :
@@ -254,10 +253,8 @@ namespace
     // allocator it is reporting on.
     SnRustProfileRawSample out{};
     out.alloc_ptr = reinterpret_cast<void*>(node.alloc_addr);
-    out.requested_size =
-      node.requested_size.load(std::memory_order_relaxed);
-    out.allocated_size =
-      node.allocated_size.load(std::memory_order_relaxed);
+    out.requested_size = node.requested_size.load(std::memory_order_relaxed);
+    out.allocated_size = node.allocated_size.load(std::memory_order_relaxed);
     out.weight = static_cast<size_t>(node.weight);
     const size_t depth = node.stack_depth <= SNMALLOC_PROFILE_STACK_FRAMES ?
       node.stack_depth :

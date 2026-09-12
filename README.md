@@ -134,8 +134,9 @@ The Rust crate writes two formats:
 - **Google `pprof` protobuf** — read by `go tool pprof`,
   [Pyroscope](https://pyroscope.io/), [Polar Signals
   Cloud](https://www.polarsignals.com/), and
-  [Parca](https://www.parca.dev/). Emitted with two sample axes,
-  `alloc_objects` (count) and `alloc_space` (bytes).
+  [Parca](https://www.parca.dev/). Emitted with live
+  `inuse_objects` / `inuse_space` axes and mirrored
+  `alloc_objects` / `alloc_space` compatibility axes.
 
 ### Measuring overhead
 

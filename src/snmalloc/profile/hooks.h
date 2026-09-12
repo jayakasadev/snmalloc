@@ -11,6 +11,12 @@
 
 namespace snmalloc::profile
 {
+  struct SampledAlloc;
+
+  template<typename Config>
+  SNMALLOC_FAST_PATH_INLINE void
+  prepare_alloc(size_t requested, size_t allocated) noexcept;
+
 #ifdef SNMALLOC_PROFILE
   template<typename Config>
   SNMALLOC_FAST_PATH_INLINE void
@@ -27,7 +33,21 @@ namespace snmalloc::profile
   /// True when `p` was never sampled and `on_dealloc` can be skipped.
   template<typename Config>
   SNMALLOC_FAST_PATH_INLINE bool on_dealloc_peek(void* p) noexcept;
+
+  template<typename Config>
+  SNMALLOC_FAST_PATH_INLINE void finalize_prepared_alloc(
+    void* p, size_t requested, size_t allocated, SampledAlloc* sample) noexcept;
+
+  SNMALLOC_FAST_PATH_INLINE void
+  cancel_prepared_alloc(SampledAlloc* sample) noexcept;
 #else
+  template<typename Config>
+  SNMALLOC_FAST_PATH_INLINE void
+  prepare_alloc(size_t requested, size_t allocated) noexcept
+  {
+    UNUSED(requested, allocated);
+  }
+
   template<typename Config>
   SNMALLOC_FAST_PATH_INLINE void
   on_alloc(void* p, size_t requested, size_t allocated) noexcept

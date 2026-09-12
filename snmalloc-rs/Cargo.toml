@@ -92,6 +92,19 @@ check-loads = ["snmalloc-sys/check-loads"]
 pageid = ["snmalloc-sys/pageid"]
 gwp-asan = ["snmalloc-sys/gwp-asan"]
 profiling = ["snmalloc-sys/profiling", "dep:flate2"]
+profile-refill-sampling = [
+    "profiling",
+    "snmalloc-sys/profile-refill-sampling",
+]
+profile-secondary-storage = [
+    "profiling",
+    "snmalloc-sys/profile-secondary-storage",
+]
+profile-refill-secondary = [
+    "profile-refill-sampling",
+    "profile-secondary-storage",
+    "snmalloc-sys/profile-refill-secondary",
+]
 # Resolve frame addresses to function/file/line with `backtrace`.  Compose
 # with `profiling` for a symbolicated flamegraph.
 symbolicate = ["dep:backtrace"]

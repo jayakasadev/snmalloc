@@ -71,6 +71,13 @@ fn streaming_sees_resize_event_on_inplace_realloc() {
         "streaming handler must have seen at least one Alloc broadcast \
          after {ITERS} alloc/realloc cycles at rate=1; got {observed_alloc}"
     );
+    if cfg!(feature = "profile-secondary-storage") {
+        assert_eq!(
+            observed_resize, 0,
+            "secondary samples must realloc by allocate-copy-free"
+        );
+        return;
+    }
     assert!(
         observed_resize > 0,
         "streaming handler must have seen at least one Resize broadcast \

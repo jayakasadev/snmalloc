@@ -80,3 +80,16 @@ cc_library(
     deps = [":snmalloc_hdrs"],
     visibility = ["//visibility:public"],
 )
+
+cc_library(
+    name = "snmalloc-rs-profile-refill-secondary",
+    srcs = _RUST_SHIM_SRCS,
+    copts = _COMMON_COPTS,
+    local_defines = _COMMON_DEFINES + [
+        "SNMALLOC_PROFILE",
+        "SNMALLOC_PROFILE_REFILL_SAMPLING",
+        "SNMALLOC_PROFILE_SECONDARY_STORAGE",
+    ],
+    deps = [":snmalloc_hdrs"],
+    visibility = ["//visibility:public"],
+)
