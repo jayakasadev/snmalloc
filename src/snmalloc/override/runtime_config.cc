@@ -25,13 +25,11 @@ using snmalloc::RuntimeConfig;
 
 extern "C" SNMALLOC_EXPORT void snmalloc_set_sample_interval(uint64_t bytes)
 {
-  RuntimeConfig::set_sample_interval_bytes(bytes);
 #ifdef SNMALLOC_PROFILE
-  // The sampler reads its own global rather than `RuntimeConfig`, so it has
-  // to be updated too.  Without profiling, the value is still stored in
-  // `RuntimeConfig` and simply has no effect.
   snmalloc::profile::Sampler::set_sampling_rate(static_cast<size_t>(bytes));
+  bytes = snmalloc::profile::Sampler::get_sampling_rate();
 #endif
+  RuntimeConfig::set_sample_interval_bytes(bytes);
 }
 
 extern "C" SNMALLOC_EXPORT void snmalloc_set_decay_rate(uint32_t milliseconds)

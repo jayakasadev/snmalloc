@@ -27,8 +27,8 @@ use snmalloc_sys::SnRustProfileRawSample;
 /// - [`EventKind::Resize`]: in-place realloc. [`StreamSample`] contains
 ///  new sizes; its stack and Poisson weight stay unchanged.
 ///
-/// Out-of-place realloc emits allocation and deallocation events, not
-/// `Resize`.
+/// Out-of-place realloc may emit an `Alloc` for the replacement. Streaming
+/// does not emit deallocation events.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum EventKind {
     /// A fresh sampled allocation.

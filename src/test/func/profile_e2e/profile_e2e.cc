@@ -422,9 +422,8 @@ namespace
     return;
 #else
     Sampler::set_sampling_rate(0);
-    // The per-thread countdown adopts INT64_MAX/2 on its next slow-path
-    // entry.  Warm it up so the rate change takes effect for this
-    // thread.
+    // The per-thread countdown adopts the disabled polling interval on its
+    // next slow-path entry. Warm it up so the rate change takes effect.
     void* warm = snmalloc::libc::malloc(8);
     snmalloc::libc::free(warm);
 

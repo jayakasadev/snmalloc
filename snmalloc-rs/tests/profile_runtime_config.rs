@@ -205,3 +205,37 @@ fn configure_profiling_end_to_end() {
     a.configure_profiling(ProfileConfig::default());
     assert_eq!(a.sampling_rate(), 0);
 }
+
+#[test]
+fn configure_profiling_honours_enable_from_env() {
+    let _lock = env_lock();
+    let _guard = EnvGuard::new();
+    let a = SnMalloc::new();
+
+    env::set_var(ENV_PROFILE_RATE, "8192");
+    a.configure_profiling(ProfileConfig {
+        sampling_rate: 1,
+        enable_from_env: true,
+    });
+
+    assert_eq!(
+        a.sampling_rate(),
+        if cfg!(feature = "profiling") { 8192 } else { 0 }
+    );
+}
+
+#[test]
+fn profiling_and_runtime_sampling_apis_agree() {
+    let a = SnMalloc::new();
+    if !a.profiling_supported() {
+        return;
+    }
+
+    let saved = SnMalloc::sample_interval();
+    a.set_sampling_rate(12_345);
+    assert_eq!(SnMalloc::sample_interval(), 12_345);
+
+    SnMalloc::set_sample_interval(54_321);
+    assert_eq!(a.sampling_rate(), 54_321);
+    SnMalloc::set_sample_interval(saved);
+}

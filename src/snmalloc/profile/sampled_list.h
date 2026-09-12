@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: MIT
 //
-// Heap profiler -- lock-free list of currently-sampled allocations.
+// Heap profiler -- concurrent list of currently-sampled allocations.
 //
 // An intrusive Treiber stack. Liveness and the next link share one word
 // (`SampledAlloc::next`, tombstone in the low bit), so a reader gets both
 // from a single atomic load.
 //
-// Removal has two steps: CAS the tombstone bit in, which is the point at
-// which the node counts as gone, then try to unlink it physically. Losing
-// that second race is harmless -- readers skip tombstoned nodes and a later
-// pass reaps them. Node memory belongs to the NodePool, so the list needs no
-// deferred reclamation.
+// Mutations are rare (only sampled allocations) and serialize briefly so
+// removal always unlinks a node. Snapshots traverse without the mutation
+// lock; `NodePool::release` defers reuse while a reader is active.
 
 #pragma once
 
 #include "../ds_core/defines.h"
+#include "node_pool.h"
 #include "sampled_alloc.h"
 
 #include <atomic>
@@ -23,7 +22,7 @@
 namespace snmalloc::profile
 {
   /**
-   * Lock-free intrusive list of SampledAlloc nodes.
+   * Concurrent intrusive list of SampledAlloc nodes.
    *
    * Invariants:
    *   - A node counts as on the list from the `push` that linked it until a
@@ -62,19 +61,11 @@ namespace snmalloc::profile
      */
     void push(SampledAlloc* node) noexcept
     {
+      lock_mutations();
       SampledAlloc* old_head = head_.load(std::memory_order_relaxed);
-      for (;;)
-      {
-        node->next.store(tag(old_head, false), std::memory_order_relaxed);
-        if (head_.compare_exchange_weak(
-              old_head,
-              node,
-              std::memory_order_release,
-              std::memory_order_relaxed))
-        {
-          return;
-        }
-      }
+      node->next.store(tag(old_head, false), std::memory_order_relaxed);
+      head_.store(node, std::memory_order_release);
+      unlock_mutations();
     }
 
     /**
@@ -88,22 +79,16 @@ namespace snmalloc::profile
       if (node == nullptr)
         return false;
 
-      // The node counts as removed once this CAS lands.
+      lock_mutations();
       uintptr_t cur = node->next.load(std::memory_order_relaxed);
-      for (;;)
+      if (is_tombstoned(cur))
       {
-        if (is_tombstoned(cur))
-          return false;
-        if (node->next.compare_exchange_weak(
-              cur,
-              cur | kTombstoneBit,
-              std::memory_order_release,
-              std::memory_order_relaxed))
-          break;
+        unlock_mutations();
+        return false;
       }
-
-      // Best-effort: readers skip tombstoned nodes if this fails.
-      try_unlink(node);
+      node->next.store(cur | kTombstoneBit, std::memory_order_release);
+      unlink_locked(node, untag(cur));
+      unlock_mutations();
       return true;
     }
 
@@ -116,8 +101,13 @@ namespace snmalloc::profile
     template<typename F>
     size_t snapshot(F&& fn) const noexcept
     {
+      // Serialize reader registration with unlink. A reader either protects
+      // an old node before it is removed, or starts from the post-unlink head.
+      lock_mutations();
+      snapshot_readers.fetch_add(1, std::memory_order_acq_rel);
       size_t live = 0;
       SampledAlloc* cur = head_.load(std::memory_order_acquire);
+      unlock_mutations();
       while (cur != nullptr)
       {
         uintptr_t n = cur->next.load(std::memory_order_acquire);
@@ -128,6 +118,8 @@ namespace snmalloc::profile
         }
         cur = untag(n);
       }
+      if (snapshot_readers.fetch_sub(1, std::memory_order_acq_rel) == 1)
+        NodePool<>::flush_if_idle();
       return live;
     }
 
@@ -154,51 +146,34 @@ namespace snmalloc::profile
     }
 
   private:
-    /**
-     * Point `node`'s predecessor past it. Best-effort: if a race is lost the
-     * node stays tombstoned and a later walk reaps it.
-     */
-    void try_unlink(SampledAlloc* node) noexcept
+    void lock_mutations() const noexcept
     {
-      // Strip node's own tombstone bit to get its successor.
-      uintptr_t node_next = node->next.load(std::memory_order_acquire);
-      SampledAlloc* succ = untag(node_next);
+      while (mutation_lock_.test_and_set(std::memory_order_acquire))
+      {}
+    }
 
-      // The node may itself be the head.
-      SampledAlloc* h = head_.load(std::memory_order_acquire);
+    void unlock_mutations() const noexcept
+    {
+      mutation_lock_.clear(std::memory_order_release);
+    }
+
+    void unlink_locked(SampledAlloc* node, SampledAlloc* succ) noexcept
+    {
+      SampledAlloc* h = head_.load(std::memory_order_relaxed);
       if (h == node)
       {
-        if (head_.compare_exchange_strong(
-              h, succ, std::memory_order_release, std::memory_order_relaxed))
-          return;
-        // Lost the race; fall through to the scan.
+        head_.store(succ, std::memory_order_release);
+        return;
       }
 
-      SampledAlloc* prev = head_.load(std::memory_order_acquire);
+      SampledAlloc* prev = h;
       while (prev != nullptr)
       {
-        if (prev == node)
-          return; // Back at the head; leave it to a later pass.
-        uintptr_t pn = prev->next.load(std::memory_order_acquire);
-        if (is_tombstoned(pn))
-        {
-          // Unlinking a tombstoned predecessor will splice past whatever is
-          // attached to it, so skip it here.
-          prev = untag(pn);
-          continue;
-        }
+        uintptr_t pn = prev->next.load(std::memory_order_relaxed);
         SampledAlloc* nxt = untag(pn);
         if (nxt == node)
         {
-          // Both values are untagged: the tombstone bit in `prev->next`
-          // belongs to `prev`, not to the node being unlinked.
-          uintptr_t expected = tag(node, false);
-          uintptr_t desired = tag(succ, false);
-          prev->next.compare_exchange_strong(
-            expected,
-            desired,
-            std::memory_order_release,
-            std::memory_order_relaxed);
+          prev->next.store(tag(succ, false), std::memory_order_release);
           return;
         }
         prev = nxt;
@@ -206,5 +181,6 @@ namespace snmalloc::profile
     }
 
     alignas(kCacheLineSize) std::atomic<SampledAlloc*> head_{nullptr};
+    mutable std::atomic_flag mutation_lock_ = ATOMIC_FLAG_INIT;
   };
 } // namespace snmalloc::profile

@@ -28,11 +28,8 @@ namespace snmalloc::profile
   on_realloc(void* p, size_t requested, size_t allocated) noexcept;
 
   template<typename Config>
-  SNMALLOC_FAST_PATH_INLINE void on_dealloc(void* p) noexcept;
-
-  /// True when `p` was never sampled and `on_dealloc` can be skipped.
-  template<typename Config>
-  SNMALLOC_FAST_PATH_INLINE bool on_dealloc_peek(void* p) noexcept;
+  SNMALLOC_FAST_PATH_INLINE void on_dealloc(
+    void* p, const typename Config::PagemapEntry& entry) noexcept;
 
   template<typename Config>
   SNMALLOC_FAST_PATH_INLINE void finalize_prepared_alloc(
@@ -63,16 +60,11 @@ namespace snmalloc::profile
   }
 
   template<typename Config>
-  SNMALLOC_FAST_PATH_INLINE void on_dealloc(void* p) noexcept
+  SNMALLOC_FAST_PATH_INLINE void
+  on_dealloc(void* p, const typename Config::PagemapEntry& entry) noexcept
   {
     UNUSED(p);
-  }
-
-  template<typename Config>
-  SNMALLOC_FAST_PATH_INLINE bool on_dealloc_peek(void* p) noexcept
-  {
-    UNUSED(p);
-    return false;
+    UNUSED(entry);
   }
 #endif
 } // namespace snmalloc::profile

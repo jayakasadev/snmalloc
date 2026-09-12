@@ -24,6 +24,11 @@ _COMMON_COPTS = [
     ],
 })
 
+_PROFILE_COPTS = _COMMON_COPTS + select({
+    "@bazel_tools//src/conditions:windows": [],
+    "//conditions:default": ["-fno-omit-frame-pointer"],
+})
+
 cc_library(
     name = "snmalloc_hdrs",
     hdrs = glob(["src/snmalloc/**/*.h"]),
@@ -73,7 +78,7 @@ cc_library(
 cc_library(
     name = "snmalloc-rs-profile",
     srcs = _RUST_SHIM_SRCS,
-    copts = _COMMON_COPTS,
+    copts = _PROFILE_COPTS,
     local_defines = _COMMON_DEFINES + [
         "SNMALLOC_PROFILE",
     ],
@@ -84,7 +89,7 @@ cc_library(
 cc_library(
     name = "snmalloc-rs-profile-refill-secondary",
     srcs = _RUST_SHIM_SRCS,
-    copts = _COMMON_COPTS,
+    copts = _PROFILE_COPTS,
     local_defines = _COMMON_DEFINES + [
         "SNMALLOC_PROFILE",
         "SNMALLOC_PROFILE_REFILL_SAMPLING",

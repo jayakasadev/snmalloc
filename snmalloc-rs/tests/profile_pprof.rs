@@ -104,9 +104,7 @@ struct DecodedProfile {
     strings: Vec<String>,
     inuse_objects_total: i64,
     inuse_space_total: i64,
-    alloc_space_total: i64,
     default_sample_type: Option<i64>,
-    alloc_objects_total: i64,
     period_type: Option<(i64, i64)>,
     period: Option<i64>,
 }
@@ -133,12 +131,6 @@ fn decode_profile(buf: &[u8]) -> DecodedProfile {
             }
             if let Some(v) = values.get(1) {
                 out.inuse_space_total += *v;
-            }
-            if let Some(v) = values.get(2) {
-                out.alloc_objects_total += *v;
-            }
-            if let Some(v) = values.get(3) {
-                out.alloc_space_total += *v;
             }
         }
         (4, WIRE_TYPE_LEN) => out.location_count += 1,
@@ -202,8 +194,8 @@ fn write_pprof_smoke() {
 
     let decoded = decode_profile(&buf);
     assert_eq!(
-        decoded.sample_type_count, 4,
-        "must emit exactly four sample_type axes; got {}",
+        decoded.sample_type_count, 2,
+        "must emit exactly two sample_type axes; got {}",
         decoded.sample_type_count
     );
     assert_eq!(
@@ -223,15 +215,7 @@ fn write_pprof_smoke() {
     );
     assert!(!decoded.strings.is_empty());
     assert_eq!(decoded.strings[0], "");
-    for needle in &[
-        "inuse_objects",
-        "inuse_space",
-        "alloc_objects",
-        "count",
-        "alloc_space",
-        "bytes",
-        "space",
-    ] {
+    for needle in &["inuse_objects", "inuse_space", "count", "bytes", "space"] {
         assert!(
             decoded.strings.iter().any(|s| s == needle),
             "string table missing required entry {:?}; got: {:?}",
@@ -250,15 +234,6 @@ fn write_pprof_smoke() {
     assert_eq!(decoded.strings[period_type as usize], "space");
     assert_eq!(decoded.strings[period_unit as usize], "bytes");
     assert_eq!(decoded.period, Some(RATE as i64));
-    assert_eq!(
-        decoded.inuse_objects_total, decoded.alloc_objects_total,
-        "live alloc_objects must mirror inuse_objects"
-    );
-    assert_eq!(
-        decoded.inuse_space_total, decoded.alloc_space_total,
-        "live alloc_space must mirror inuse_space"
-    );
-
     cleanup();
 }
 
@@ -280,14 +255,12 @@ fn write_pprof_empty_snapshot() {
     assert_eq!(decoded.sample_count, 0);
     assert_eq!(decoded.location_count, 0);
     assert_eq!(decoded.function_count, 0);
-    assert_eq!(decoded.sample_type_count, 4);
+    assert_eq!(decoded.sample_type_count, 2);
     assert!(decoded.default_sample_type.is_some());
     assert!(decoded.strings.iter().any(|s| s == "inuse_space"));
     assert!(decoded.strings.iter().any(|s| s == "inuse_objects"));
-    assert!(decoded.strings.iter().any(|s| s == "alloc_space"));
-    assert!(decoded.strings.iter().any(|s| s == "alloc_objects"));
     assert!(decoded.period_type.is_some());
-    assert!(decoded.period.is_some());
+    assert_eq!(decoded.period, None);
 }
 
 #[test]
@@ -314,7 +287,6 @@ fn pprof_inuse_space_matches_tcmalloc_weight_identity() {
         })
         .sum();
     assert_eq!(decoded.inuse_space_total as u128, expected);
-    assert_eq!(decoded.alloc_space_total as u128, expected);
 
     cleanup();
 }

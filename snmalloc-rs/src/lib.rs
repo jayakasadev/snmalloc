@@ -101,8 +101,7 @@ pub mod stats_dump;
 /// Hand-rolled protobuf3 encoder (no `prost` dependency) covering
 /// the subset of [`pprof`](https://github.com/google/pprof) the
 /// snmalloc heap profile maps onto: live `inuse_objects`/`inuse_space`
-/// axes, mirrored `alloc_objects`/`alloc_space` compatibility axes,
-/// sampling period metadata, and a per-stack location/function chain.
+/// axes, sampling period metadata, and a per-stack location/function chain.
 /// Exposed externally via the
 /// [`HeapProfile::write_pprof`] convenience wrapper.
 pub(crate) mod pprof;

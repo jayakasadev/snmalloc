@@ -50,12 +50,18 @@ namespace snmalloc::profile
   public:
     static constexpr uint32_t kNullIdx = 0xFFFFFFFFu;
 
-    NodePool() noexcept = default;
+    NodePool() noexcept
+    {
+      singleton().store(this, std::memory_order_release);
+    }
     NodePool(const NodePool&) = delete;
     NodePool& operator=(const NodePool&) = delete;
 
     ~NodePool() noexcept
     {
+      NodePool* expected = this;
+      singleton().compare_exchange_strong(
+        expected, nullptr, std::memory_order_acq_rel);
       release_storage();
     }
 
@@ -95,13 +101,12 @@ namespace snmalloc::profile
       for (uint32_t i = 0; i < Capacity; ++i)
       {
         new (&nodes_[i]) SampledAlloc();
-        nodes_[i].pool_next = (i + 1 == Capacity) ? nullptr : &nodes_[i + 1];
+        nodes_[i].pool_next.store(
+          (i + 1 == Capacity) ? nullptr : &nodes_[i + 1],
+          std::memory_order_relaxed);
       }
 
-      Head h{};
-      h.parts.idx = 0;
-      h.parts.tag = 0;
-      head_.store(h.raw, std::memory_order_release);
+      head_.store(pack_head(0, 0), std::memory_order_release);
       initialized_.store(true, std::memory_order_release);
     }
 
@@ -124,25 +129,24 @@ namespace snmalloc::profile
         }
       }
 
+      flush_limbo();
       uint64_t cur = head_.load(std::memory_order_acquire);
       for (;;)
       {
-        Head h{};
-        h.raw = cur;
-        if (h.parts.idx == kNullIdx)
+        const Head h = unpack_head(cur);
+        if (h.idx == kNullIdx)
         {
           drops_.fetch_add(1, std::memory_order_relaxed);
           return nullptr;
         }
-        SampledAlloc* top = &nodes_[h.parts.idx];
-        SampledAlloc* nxt = top->pool_next;
-        Head nh{};
-        nh.parts.idx =
+        SampledAlloc* top = &nodes_[h.idx];
+        SampledAlloc* nxt =
+          top->pool_next.load(std::memory_order_relaxed);
+        const uint32_t next_idx =
           (nxt == nullptr) ? kNullIdx : static_cast<uint32_t>(nxt - nodes_);
-        nh.parts.tag = h.parts.tag + 1;
         if (head_.compare_exchange_weak(
               cur,
-              nh.raw,
+              pack_head(next_idx, h.tag + 1),
               std::memory_order_acquire,
               std::memory_order_acquire))
         {
@@ -158,35 +162,25 @@ namespace snmalloc::profile
     /**
      * Return a node to the free-list. The caller must already have removed
      * it from any SampledList.
+     *
+     * If a snapshot is walking the list, the node sits on a limbo stack
+     * until that walk ends so a reader cannot observe a reused payload.
      */
     SNMALLOC_FAST_PATH void release(SampledAlloc* n) noexcept
     {
       if (n == nullptr || nodes_ == nullptr)
         return;
-      // Release so a snapshot in flight sees the node go Free before
-      // `pool_next` is overwritten.
       n->state.store(
         static_cast<uint8_t>(NodeState::Free), std::memory_order_release);
-      n->next.store(0, std::memory_order_relaxed);
+      push_limbo(n);
+      if (snapshot_readers.load(std::memory_order_acquire) == 0)
+        flush_limbo();
+    }
 
-      const uint32_t idx = static_cast<uint32_t>(n - nodes_);
-      uint64_t cur = head_.load(std::memory_order_acquire);
-      for (;;)
-      {
-        Head h{};
-        h.raw = cur;
-        n->pool_next =
-          (h.parts.idx == kNullIdx) ? nullptr : &nodes_[h.parts.idx];
-        Head nh{};
-        nh.parts.idx = idx;
-        nh.parts.tag = h.parts.tag + 1;
-        if (head_.compare_exchange_weak(
-              cur,
-              nh.raw,
-              std::memory_order_release,
-              std::memory_order_acquire))
-          return;
-      }
+    static void flush_if_idle() noexcept
+    {
+      if (NodePool* p = singleton().load(std::memory_order_acquire))
+        p->flush_limbo();
     }
 
     [[nodiscard]] uint64_t drop_count() const noexcept
@@ -211,19 +205,24 @@ namespace snmalloc::profile
     }
 
   private:
-    /// Free-list head: a node index plus an ABA tag in one 64-bit word.
-    union Head
+    /// Free-list head decoded from a node index plus an ABA tag.
+    struct Head
     {
-      struct
-      {
-        uint32_t idx;
-        uint32_t tag;
-      } parts;
-
-      uint64_t raw;
+      uint32_t idx;
+      uint32_t tag;
     };
 
-    static_assert(sizeof(Head) == 8, "Head must pack into one 64-bit word");
+    static constexpr uint64_t pack_head(uint32_t idx, uint32_t tag) noexcept
+    {
+      return static_cast<uint64_t>(idx) | (static_cast<uint64_t>(tag) << 32);
+    }
+
+    static constexpr Head unpack_head(uint64_t raw) noexcept
+    {
+      return {
+        static_cast<uint32_t>(raw),
+        static_cast<uint32_t>(raw >> 32)};
+    }
 
     static void* os_reserve(size_t bytes) noexcept
     {
@@ -264,15 +263,78 @@ namespace snmalloc::profile
       nodes_ = nullptr;
       initialized_.store(false, std::memory_order_release);
       initializing_.store(false, std::memory_order_release);
-      Head h{};
-      h.parts.idx = kNullIdx;
-      h.parts.tag = 0;
-      head_.store(h.raw, std::memory_order_release);
+      head_.store(pack_head(kNullIdx, 0), std::memory_order_release);
+    }
+
+    static std::atomic<NodePool*>& singleton() noexcept
+    {
+      static std::atomic<NodePool*> p{nullptr};
+      return p;
+    }
+
+    void push_limbo(SampledAlloc* n) noexcept
+    {
+      SampledAlloc* old = limbo_.load(std::memory_order_relaxed);
+      do
+      {
+        n->pool_next.store(old, std::memory_order_relaxed);
+      } while (!limbo_.compare_exchange_weak(
+        old, n, std::memory_order_release, std::memory_order_relaxed));
+    }
+
+    void push_freelist(SampledAlloc* n) noexcept
+    {
+      const uint32_t idx = static_cast<uint32_t>(n - nodes_);
+      uint64_t cur = head_.load(std::memory_order_acquire);
+      for (;;)
+      {
+        const Head h = unpack_head(cur);
+        n->pool_next.store(
+          (h.idx == kNullIdx) ? nullptr : &nodes_[h.idx],
+          std::memory_order_relaxed);
+        if (head_.compare_exchange_weak(
+              cur,
+              pack_head(idx, h.tag + 1),
+              std::memory_order_release,
+              std::memory_order_acquire))
+          return;
+      }
+    }
+
+    void flush_limbo() noexcept
+    {
+      if (snapshot_readers.load(std::memory_order_acquire) != 0)
+        return;
+      if (reclaim_lock_.test_and_set(std::memory_order_acquire))
+        return;
+      SampledAlloc* batch = limbo_.exchange(nullptr, std::memory_order_acq_rel);
+      if (snapshot_readers.load(std::memory_order_acquire) != 0)
+      {
+        while (batch != nullptr)
+        {
+          SampledAlloc* next =
+            batch->pool_next.load(std::memory_order_relaxed);
+          push_limbo(batch);
+          batch = next;
+        }
+        reclaim_lock_.clear(std::memory_order_release);
+        return;
+      }
+      while (batch != nullptr)
+      {
+        SampledAlloc* next =
+          batch->pool_next.load(std::memory_order_relaxed);
+        push_freelist(batch);
+        batch = next;
+      }
+      reclaim_lock_.clear(std::memory_order_release);
     }
 
     SampledAlloc* nodes_{nullptr};
     alignas(kCacheLineSize) std::atomic<uint64_t> head_{0};
     alignas(kCacheLineSize) std::atomic<uint64_t> drops_{0};
+    alignas(kCacheLineSize) std::atomic<SampledAlloc*> limbo_{nullptr};
+    std::atomic_flag reclaim_lock_ = ATOMIC_FLAG_INIT;
     std::atomic<uint64_t> seq_{0};
     std::atomic<bool> initialized_{false};
     std::atomic<bool> initializing_{false};

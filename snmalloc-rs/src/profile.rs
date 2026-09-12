@@ -357,6 +357,7 @@ unsafe impl Sync for ResolvedFrame {}
 #[derive(Clone, Debug, Default)]
 pub struct HeapProfile {
     samples: Vec<BtSample>,
+    sampling_period: Option<usize>,
 }
 
 impl HeapProfile {
@@ -365,7 +366,14 @@ impl HeapProfile {
     /// [`SnMalloc::snapshot`] uses this for FFI results. Callers may
     /// also build synthetic or replayed profiles.
     pub fn from_samples(samples: Vec<BtSample>) -> Self {
-        Self { samples }
+        Self {
+            samples,
+            sampling_period: None,
+        }
+    }
+
+    pub(crate) fn sampling_period(&self) -> Option<usize> {
+        self.sampling_period
     }
 
     /// All sampled allocations captured by this snapshot.
@@ -799,16 +807,14 @@ impl HeapProfile {
     ///
     /// - `("inuse_objects", "count")`
     /// - `("inuse_space", "bytes")`
-    /// - `("alloc_objects", "count")`
-    /// - `("alloc_space", "bytes")`
     ///
-    /// This is a live snapshot, so each `alloc_*` value mirrors its
-    /// `inuse_*` value. Objects are weighted by
+    /// Cumulative `alloc_*` axes are intentionally absent: a live snapshot
+    /// cannot report allocation history. Objects are weighted by
     /// `weight / (requested_size + 1)` and space by
     /// `weight * allocated_size / (requested_size + 1)`, matching
     /// tcmalloc's requested-byte Poisson identity. The preferred sample
-    /// type is `inuse_space`; the pprof period is the current sampling
-    /// interval in bytes.
+    /// type is `inuse_space`; the pprof period is captured when the snapshot
+    /// is taken.
     ///
     /// The `weight` argument is retained for API compatibility. HEAP pprof
     /// output always uses allocated in-use space; choose a [`Weight`]
@@ -1362,6 +1368,10 @@ impl SnMalloc {
             return HeapProfile::default();
         }
 
+        let sampling_period = match self.sampling_rate() {
+            0 => None,
+            rate => Some(rate),
+        };
         let guard = RawSnapshotGuard::begin();
         let count = guard.count();
         let mut samples: Vec<BtSample> = Vec::with_capacity(count);
@@ -1385,7 +1395,10 @@ impl SnMalloc {
             });
         }
 
-        HeapProfile::from_samples(samples)
+        HeapProfile {
+            samples,
+            sampling_period,
+        }
     }
 
     /// Set the mean sampling interval, in bytes. Zero disables

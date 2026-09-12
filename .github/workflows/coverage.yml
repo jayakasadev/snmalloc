@@ -13,8 +13,10 @@ name: Coverage
 # exercises.
 
 on:
-  # Pull_request and schedule triggers removed on this fork to save CI cost.
-  # Run manually from the Actions tab.
+  pull_request:
+    branches: [ main ]
+  schedule:
+    - cron: '0 4 * * *'
   workflow_dispatch:
 
 # Default token; the build does not push, comment, or modify any

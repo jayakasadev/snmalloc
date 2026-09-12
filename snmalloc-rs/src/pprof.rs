@@ -49,31 +49,10 @@
 //! Offline symbolication and ASLR
 //! -------------------------------
 //!
-//! `Location.address` is corrected for the running process's load
-//! bias (see [`load_bias`]) before it is written out, so the emitted
-//! address is a stable, file-relative offset rather than a raw
-//! runtime pointer. This matters because ASLR/PIE gives every
-//! process run a different base address for its own executable;
-//! without the correction, an address baked into a `.pb` file would
-//! only mean the right thing to the exact process instance that
-//! produced it, and would resolve to the wrong symbol (or nothing at
-//! all) when a *different* process — `go tool pprof`, `addr2line`,
-//! `atos`, or a symbol server — later loads the same on-disk binary
-//! at a different base and tries to interpret the file.
-//!
-//! The correction is unconditional: it applies whether or not the
-//! `symbolicate` feature is enabled, because it matters most exactly
-//! when `symbolicate` is off — a stripped release binary whose
-//! profile needs later, external resolution has no other way to
-//! recover the right addresses. It doesn't touch the in-process
-//! symbol lookup in [`HeapProfile::symbolize`], which resolves
-//! against the raw runtime pointer as `backtrace::resolve` expects.
-//!
-//! No [`Mapping`](https://github.com/google/pprof/blob/main/proto/profile.proto)
-//! message is emitted (`Location.mapping_id` stays `0`), so an
-//! external consumer has no build-id or file-range metadata to
-//! correct the address itself — the correction has to happen here,
-//! at encode time, or not at all.
+//! `Location.address` remains the captured runtime address. Applying only the
+//! main executable's load bias would corrupt frames from shared libraries.
+//! Symbolicated profiles embed function information directly; raw profiles
+//! should be consumed with process mapping information captured separately.
 
 extern crate alloc;
 extern crate std;
@@ -91,9 +70,6 @@ use std::io::Write;
 #[cfg(feature = "symbolicate")]
 use crate::profile::{is_allocator_frame_name, ResolvedFrame};
 use crate::profile::{BtSample, HeapProfile, Weight};
-
-mod load_bias;
-use load_bias::load_bias;
 
 const WIRE_TYPE_VARINT: u32 = 0;
 const WIRE_TYPE_LEN: u32 = 2;
@@ -233,23 +209,20 @@ fn hex_addr(addr: usize) -> String {
 /// Write the [`HeapProfile`] as a pprof Profile protobuf message
 /// into `w`.
 ///
-/// The emitted Profile has the four live-heap sample-type axes used by
-/// tcmalloc-compatible HEAP consumers:
+/// The emitted Profile has the two live-heap sample-type axes:
 ///
 /// 1. `("inuse_objects", "count")`
 /// 2. `("inuse_space", "bytes")`
-/// 3. `("alloc_objects", "count")`
-/// 4. `("alloc_space", "bytes")`
 ///
-/// This is a live snapshot, so the `alloc_*` compatibility values equal
-/// their `inuse_*` counterparts. Object and byte values use the sampler's
+/// Cumulative `alloc_*` axes are omitted because a live snapshot does not
+/// contain allocation history. Object and byte values use the sampler's
 /// requested-byte Poisson weight:
 /// `objects = weight / (requested_size + 1)` and
 /// `space = weight * allocated_size / (requested_size + 1)`.
 ///
 /// `default_sample_type` is `inuse_space`. `period_type` is
-/// `("space", "bytes")`, and `period` is the current uniform sampling
-/// interval at encoding time.
+/// `("space", "bytes")`, and `period` is the interval captured with the
+/// snapshot.
 ///
 /// The output isn't gzipped. See the module-level docs for the
 /// rationale.
@@ -264,23 +237,12 @@ pub(crate) fn write_pprof<W: Write>(
     _weight: Weight,
     w: &mut W,
 ) -> io::Result<()> {
-    write_pprof_with_bias(profile, load_bias(), w)
-}
-
-/// [`write_pprof`] with an explicit load bias.
-fn write_pprof_with_bias<W: Write>(
-    profile: &HeapProfile,
-    bias: Option<usize>,
-    w: &mut W,
-) -> io::Result<()> {
     let mut strings = StringTable::new();
 
     let s_inuse_objects = strings.intern("inuse_objects");
     let s_count = strings.intern("count");
     let s_inuse_space = strings.intern("inuse_space");
     let s_bytes = strings.intern("bytes");
-    let s_alloc_objects = strings.intern("alloc_objects");
-    let s_alloc_space = strings.intern("alloc_space");
     let s_space = strings.intern("space");
 
     #[cfg(feature = "symbolicate")]
@@ -345,7 +307,7 @@ fn write_pprof_with_bias<W: Write>(
             let mut loc_buf: Vec<u8> = Vec::new();
             write_uint64(&mut loc_buf, 1, location_id);
             write_uint64(&mut loc_buf, 2, 0);
-            write_uint64(&mut loc_buf, 3, corrected_address(addr, bias));
+            write_uint64(&mut loc_buf, 3, addr as u64);
             write_bytes(&mut loc_buf, 4, &line_buf);
             locations_buf.push(loc_buf);
         }
@@ -367,7 +329,7 @@ fn write_pprof_with_bias<W: Write>(
             .collect();
         let inuse_objects = sample_object_weight(s) as i64;
         let inuse_space = sample_allocated_weight(s) as i64;
-        let values: [i64; 4] = [inuse_objects, inuse_space, inuse_objects, inuse_space];
+        let values: [i64; 2] = [inuse_objects, inuse_space];
 
         let mut sample_buf: Vec<u8> = Vec::new();
         write_packed_uint64(&mut sample_buf, 1, &loc_ids);
@@ -389,19 +351,6 @@ fn write_pprof_with_bias<W: Write>(
         write_int64(&mut vt, 2, s_bytes as i64);
         write_bytes(&mut out, 1, &vt);
     }
-    {
-        let mut vt: Vec<u8> = Vec::new();
-        write_int64(&mut vt, 1, s_alloc_objects as i64);
-        write_int64(&mut vt, 2, s_count as i64);
-        write_bytes(&mut out, 1, &vt);
-    }
-    {
-        let mut vt: Vec<u8> = Vec::new();
-        write_int64(&mut vt, 1, s_alloc_space as i64);
-        write_int64(&mut vt, 2, s_bytes as i64);
-        write_bytes(&mut out, 1, &vt);
-    }
-
     for sample_buf in &samples_buf {
         write_bytes(&mut out, 2, sample_buf);
     }
@@ -420,27 +369,12 @@ fn write_pprof_with_bias<W: Write>(
         write_int64(&mut period_type, 2, s_bytes as i64);
         write_bytes(&mut out, 11, &period_type);
     }
-    write_int64(&mut out, 12, crate::SnMalloc::new().sampling_rate() as i64);
+    if let Some(period) = profile.sampling_period() {
+        write_int64(&mut out, 12, period as i64);
+    }
     write_int64(&mut out, 14, s_inuse_space as i64);
 
     w.write_all(&out)
-}
-
-/// Correct a raw runtime frame address for ASLR/PIE load bias.
-///
-/// Returns `addr - bias` when `bias` is `Some`, unchanged `addr` when
-/// `bias` is `None` (the "couldn't determine bias" case — see
-/// [`load_bias`]). Uses `saturating_sub` rather than plain
-/// subtraction so a frame belonging to a mapping based *below* the
-/// main executable (e.g. a dynamically loaded library) degrades to
-/// `0` instead of underflow-panicking; that mirrors the `None` case's
-/// "can't correct, don't crash" contract rather than treating it as
-/// an error.
-fn corrected_address(addr: usize, bias: Option<usize>) -> u64 {
-    match bias {
-        Some(b) => (addr as u64).saturating_sub(b as u64),
-        None => addr as u64,
-    }
 }
 
 fn sample_object_weight(s: &BtSample) -> u128 {
@@ -483,15 +417,7 @@ mod tests {
         assert!(!buf.is_empty(), "empty profile produced zero bytes");
 
         let bytes = &buf[..];
-        for needle in &[
-            "inuse_objects",
-            "inuse_space",
-            "alloc_objects",
-            "count",
-            "alloc_space",
-            "bytes",
-            "space",
-        ] {
+        for needle in &["inuse_objects", "inuse_space", "count", "bytes", "space"] {
             assert!(
                 bytes.windows(needle.len()).any(|w| w == needle.as_bytes()),
                 "expected string {:?} in empty Profile output",
@@ -701,14 +627,7 @@ mod tests {
         let mut t = StringTable::new();
         assert_eq!(t.intern(""), 0);
         assert_eq!(t.intern(""), 0);
-        assert_eq!(t.intern("alloc_objects"), 1);
-    }
-
-    #[test]
-    fn corrected_address_subtracts_bias() {
-        assert_eq!(corrected_address(0x2000, Some(0x1000)), 0x1000);
-        assert_eq!(corrected_address(0x2000, None), 0x2000);
-        assert_eq!(corrected_address(0x100, Some(0x2000)), 0);
+        assert_eq!(t.intern("inuse_objects"), 1);
     }
 
     fn decode_location_addresses(buf: &[u8]) -> Vec<u64> {
@@ -772,9 +691,8 @@ mod tests {
     }
 
     #[test]
-    fn write_pprof_with_bias_corrects_location_addresses() {
+    fn write_pprof_emits_raw_location_addresses() {
         let raw_addrs: [usize; 2] = [0x1_0000_3000, 0x1_0000_4000];
-        let bias: usize = 0x1_0000_0000;
         let p = HeapProfile::from_samples(vec![BtSample {
             alloc_ptr: core::ptr::null(),
             requested_size: 64,
@@ -784,37 +702,12 @@ mod tests {
         }]);
 
         let mut buf: Vec<u8> = Vec::new();
-        write_pprof_with_bias(&p, Some(bias), &mut buf).unwrap();
+        write_pprof(&p, Weight::Allocated, &mut buf).unwrap();
 
         let mut got = decode_location_addresses(&buf);
         got.sort_unstable();
-        let mut want: Vec<u64> = raw_addrs.iter().map(|&a| (a - bias) as u64).collect();
+        let mut want: Vec<u64> = raw_addrs.iter().map(|&a| a as u64).collect();
         want.sort_unstable();
-        assert_eq!(got, want, "Location.address must be bias-corrected");
-
-        for &raw in &raw_addrs {
-            assert!(
-                !got.contains(&(raw as u64)),
-                "found uncorrected raw address {raw:#x} in output"
-            );
-        }
-    }
-
-    #[test]
-    fn write_pprof_with_bias_none_emits_raw_addresses() {
-        let raw_addr = 0x1_0000_3000usize;
-        let p = HeapProfile::from_samples(vec![BtSample {
-            alloc_ptr: core::ptr::null(),
-            requested_size: 64,
-            allocated_size: 64,
-            weight: 4096,
-            stack: vec![raw_addr as *const u8],
-        }]);
-
-        let mut buf: Vec<u8> = Vec::new();
-        write_pprof_with_bias(&p, None, &mut buf).unwrap();
-
-        let got = decode_location_addresses(&buf);
-        assert_eq!(got, vec![raw_addr as u64]);
+        assert_eq!(got, want);
     }
 }

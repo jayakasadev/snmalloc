@@ -65,22 +65,25 @@ namespace snmalloc::profile
     {
       uintptr_t base;
       size_t size;
-      const SampledAlloc* node;
+      std::array<uintptr_t, MaxStackFrames> frames{};
+      uint8_t depth{0};
     };
 
-    // This vector allocates through the global allocator, which is snmalloc
-    // itself in most builds. Safe only because lookup never runs from inside
-    // an allocation.
     std::vector<Entry> entries;
 
     SamplerGlobals::list().snapshot([&](SampledAlloc* node) noexcept {
-      // A live sample always has a positive size; skipping zero keeps the
-      // range below genuinely half-open.
       const size_t sz =
         node->allocated_size.load(std::memory_order_relaxed);
       if (sz == 0)
         return;
-      entries.push_back(Entry{node->alloc_addr, sz, node});
+      Entry e{node->alloc_addr, sz, {}, 0};
+      const size_t depth = node->stack_depth <= MaxStackFrames ?
+        node->stack_depth :
+        MaxStackFrames;
+      e.depth = static_cast<uint8_t>(depth);
+      for (size_t i = 0; i < depth; ++i)
+        e.frames[i] = node->stack[i];
+      entries.push_back(e);
     });
 
     if (entries.empty())
@@ -113,14 +116,13 @@ namespace snmalloc::profile
 
     // Clamp the depth so a corrupt `stack_depth` cannot read out of bounds.
     LookupFrames out;
-    const size_t depth = cand.node->stack_depth <= MaxStackFrames ?
-      cand.node->stack_depth :
-      MaxStackFrames;
+    const size_t depth = cand.depth <= MaxStackFrames ? cand.depth :
+                                                       MaxStackFrames;
     out.depth = depth;
     out.base_addr = cand.base;
     out.allocated_size = cand.size;
     for (size_t i = 0; i < depth; ++i)
-      out.frames[i] = cand.node->stack[i];
+      out.frames[i] = cand.frames[i];
     return out;
   }
 } // namespace snmalloc::profile

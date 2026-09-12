@@ -1228,16 +1228,12 @@ namespace snmalloc
       p_raw = __builtin_cheri_offset_set(p_raw, 0);
 #endif
 
-      if (!profile::on_dealloc_peek<Config>(p_raw))
-      {
-        profile::on_dealloc<Config>(p_raw);
-      }
-
       capptr::AllocWild<void> p_wild =
         capptr_from_client(const_cast<void*>(p_raw));
       auto p_tame = capptr_domesticate<Config>(backend_state_ptr(), p_wild);
       const PagemapEntry& entry =
         Config::Backend::get_metaentry(address_cast(p_tame));
+      profile::on_dealloc<Config>(p_tame.unsafe_ptr(), entry);
 
       /*
        * p_tame may be nullptr, even if p_raw/p_wild are not, in the case

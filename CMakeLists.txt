@@ -766,8 +766,13 @@ if(NOT SNMALLOC_HEADER_ONLY_LIBRARY)
     if(NOT MSVC)
       target_compile_definitions(${name} PRIVATE "SNMALLOC_EXPORT=__attribute__((visibility(\"default\")))")
       set_target_properties(${name} PROPERTIES CXX_VISIBILITY_PRESET hidden INTERPROCEDURAL_OPTIMIZATION ${SNMALLOC_COMPILER_SUPPORT_IPO})
-      # Make debugging harder, and code faster.
-      target_compile_options(${name} PRIVATE -fomit-frame-pointer)
+      # The heap profiler walks frame pointers. Keep them only in profiling
+      # builds; retain the existing optimisation everywhere else.
+      if(SNMALLOC_PROFILE)
+        target_compile_options(${name} PRIVATE -fno-omit-frame-pointer)
+      else()
+        target_compile_options(${name} PRIVATE -fomit-frame-pointer)
+      endif()
 
       set_property(TARGET ${name} PROPERTY POSITION_INDEPENDENT_CODE ON)
 

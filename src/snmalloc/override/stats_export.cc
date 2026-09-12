@@ -95,9 +95,6 @@ snmalloc_get_full_stats(struct snmalloc_full_stats* out)
     for (AllocT* a = AllocPool<Alloc::Config>::iterate(); a != nullptr;
          a = AllocPool<Alloc::Config>::iterate(a))
     {
-      // Reading another thread's counters without synchronisation, so the
-      // values may be slightly stale, and on a 32-bit host a 64-bit counter
-      // could be read torn.  The snapshot is best-effort either way.
       agg.accumulate(a->alloc_stats.frontend);
 #  ifdef SNMALLOC_STATS_FULL
       sc_agg.accumulate(a->alloc_stats.sizeclass);
@@ -109,11 +106,16 @@ snmalloc_get_full_stats(struct snmalloc_full_stats* out)
 #  endif
 
     out->fast_path_allocs = agg.fast_path_allocs();
-    out->slow_path_allocs = agg.slow_path_allocs;
-    out->fast_path_deallocs = agg.fast_path_deallocs;
-    out->remote_deallocs = agg.remote_deallocs;
-    out->message_queue_drains = agg.message_queue_drains;
-    out->cross_thread_messages_received = agg.cross_thread_messages_received;
+    out->slow_path_allocs =
+      agg.slow_path_allocs.load(stl::memory_order_relaxed);
+    out->fast_path_deallocs =
+      agg.fast_path_deallocs.load(stl::memory_order_relaxed);
+    out->remote_deallocs =
+      agg.remote_deallocs.load(stl::memory_order_relaxed);
+    out->message_queue_drains =
+      agg.message_queue_drains.load(stl::memory_order_relaxed);
+    out->cross_thread_messages_received =
+      agg.cross_thread_messages_received.load(stl::memory_order_relaxed);
 
 #  ifdef SNMALLOC_STATS_FULL
     // Copy the per-class arrays out.  Slots past `NUM_SMALL_SIZECLASSES` are
@@ -127,16 +129,20 @@ snmalloc_get_full_stats(struct snmalloc_full_stats* out)
     {
       // Live bytes are not tracked on the hot path.  Every object in a small
       // sizeclass has the same size, so the product below is exact.
-      out->total_live_bytes_by_class[i] = sc_agg.live_count[i] *
+      const uint64_t live =
+        sc_agg.live_count[i].load(stl::memory_order_relaxed);
+      const uint64_t dealloc =
+        sc_agg.cumulative_dealloc[i].load(stl::memory_order_relaxed);
+      out->total_live_bytes_by_class[i] = live *
         sizeclass_to_size(static_cast<smallsizeclass_t>(i));
-      out->total_live_count_by_class[i] = sc_agg.live_count[i];
+      out->total_live_count_by_class[i] = live;
       // Cumulative allocations are not tracked on the hot path either; they
       // follow from `live_count + cumulative_dealloc`.  A concurrent producer
       // can leave the two summands momentarily out of step, so the derived
       // total can be off by a few.
       out->cumulative_alloc_by_class[i] =
-        sc_agg.live_count[i] + sc_agg.cumulative_dealloc[i];
-      out->cumulative_dealloc_by_class[i] = sc_agg.cumulative_dealloc[i];
+        live + dealloc;
+      out->cumulative_dealloc_by_class[i] = dealloc;
     }
 #  endif // SNMALLOC_STATS_FULL
   }

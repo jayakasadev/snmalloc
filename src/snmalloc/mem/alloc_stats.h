@@ -8,12 +8,8 @@
 //   SNMALLOC_STATS_FULL   adds the per-size-class histogram; implies BASIC.
 // With both off, `AllocStats` is an empty struct with empty hooks.
 //
-// Only the thread owning the allocator writes these counters, so they are
-// plain non-atomic `uint64_t`.  Other threads read them through
-// `snmalloc_get_full_stats`, which walks the allocator pool and then adds the
-// process-global aggregators below.  Those globals hold the counters of
-// allocators already returned to the pool at thread exit, which the pool walk
-// no longer visits.
+// Snapshots may read a live allocator from another thread, so counters use
+// relaxed atomics. They order no allocator state.
 
 #include "../ds/sizeclasstable.h"
 #include "../ds_core/defines.h"
@@ -35,15 +31,29 @@ namespace snmalloc
    */
   struct alignas(CACHELINE_SIZE) FrontendStats
   {
+    FrontendStats() noexcept = default;
+
+    FrontendStats(const FrontendStats& other) noexcept
+    {
+      copy_from(other);
+    }
+
+    FrontendStats& operator=(const FrontendStats& other) noexcept
+    {
+      copy_from(other);
+      return *this;
+    }
+
     /// Allocations credited at slab refill (fast + slow).
-    uint64_t total_allocs{0};
+    stl::Atomic<uint64_t> total_allocs{0};
     /// Slab-refill calls (one per `on_small_refill`).
-    uint64_t slow_path_allocs{0};
+    stl::Atomic<uint64_t> slow_path_allocs{0};
 
     /// Fast-path alloc count, i.e. `total_allocs - slow_path_allocs`.
     [[nodiscard]] uint64_t fast_path_allocs() const noexcept
     {
-      return total_allocs - slow_path_allocs;
+      return total_allocs.load(stl::memory_order_relaxed) -
+        slow_path_allocs.load(stl::memory_order_relaxed);
     }
 
     /**
@@ -54,24 +64,69 @@ namespace snmalloc
      * of those objects another thread ends up freeing; those frees bump
      * `remote_deallocs` instead.
      */
-    uint64_t fast_path_deallocs{0};
+    stl::Atomic<uint64_t> fast_path_deallocs{0};
     /// Deallocations of objects owned by another allocator, routed through the
     /// remote dealloc cache.
-    uint64_t remote_deallocs{0};
+    stl::Atomic<uint64_t> remote_deallocs{0};
     /// Number of times this thread drained its incoming message queue.
-    uint64_t message_queue_drains{0};
+    stl::Atomic<uint64_t> message_queue_drains{0};
     /// Cross-thread messages dequeued by this thread.
-    uint64_t cross_thread_messages_received{0};
+    stl::Atomic<uint64_t> cross_thread_messages_received{0};
 
     /// Add another block's counters into this one.
     void accumulate(const FrontendStats& other) noexcept
     {
-      total_allocs += other.total_allocs;
-      slow_path_allocs += other.slow_path_allocs;
-      fast_path_deallocs += other.fast_path_deallocs;
-      remote_deallocs += other.remote_deallocs;
-      message_queue_drains += other.message_queue_drains;
-      cross_thread_messages_received += other.cross_thread_messages_received;
+      total_allocs.fetch_add(
+        other.total_allocs.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
+      slow_path_allocs.fetch_add(
+        other.slow_path_allocs.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
+      fast_path_deallocs.fetch_add(
+        other.fast_path_deallocs.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
+      remote_deallocs.fetch_add(
+        other.remote_deallocs.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
+      message_queue_drains.fetch_add(
+        other.message_queue_drains.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
+      cross_thread_messages_received.fetch_add(
+        other.cross_thread_messages_received.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
+    }
+
+    void reset() noexcept
+    {
+      total_allocs.store(0, stl::memory_order_relaxed);
+      slow_path_allocs.store(0, stl::memory_order_relaxed);
+      fast_path_deallocs.store(0, stl::memory_order_relaxed);
+      remote_deallocs.store(0, stl::memory_order_relaxed);
+      message_queue_drains.store(0, stl::memory_order_relaxed);
+      cross_thread_messages_received.store(0, stl::memory_order_relaxed);
+    }
+
+  private:
+    void copy_from(const FrontendStats& other) noexcept
+    {
+      total_allocs.store(
+        other.total_allocs.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
+      slow_path_allocs.store(
+        other.slow_path_allocs.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
+      fast_path_deallocs.store(
+        other.fast_path_deallocs.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
+      remote_deallocs.store(
+        other.remote_deallocs.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
+      message_queue_drains.store(
+        other.message_queue_drains.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
+      cross_thread_messages_received.store(
+        other.cross_thread_messages_received.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
     }
   };
 
@@ -95,30 +150,46 @@ namespace snmalloc
 
     void drain_from(const FrontendStats& s) noexcept
     {
-      total_allocs.fetch_add(s.total_allocs, stl::memory_order_relaxed);
+      total_allocs.fetch_add(
+        s.total_allocs.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
       slow_path_allocs.fetch_add(
-        s.slow_path_allocs, stl::memory_order_relaxed);
+        s.slow_path_allocs.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
       fast_path_deallocs.fetch_add(
-        s.fast_path_deallocs, stl::memory_order_relaxed);
-      remote_deallocs.fetch_add(s.remote_deallocs, stl::memory_order_relaxed);
+        s.fast_path_deallocs.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
+      remote_deallocs.fetch_add(
+        s.remote_deallocs.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
       message_queue_drains.fetch_add(
-        s.message_queue_drains, stl::memory_order_relaxed);
+        s.message_queue_drains.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
       cross_thread_messages_received.fetch_add(
-        s.cross_thread_messages_received, stl::memory_order_relaxed);
+        s.cross_thread_messages_received.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
     }
 
     void snapshot_into(FrontendStats& out) noexcept
     {
-      out.total_allocs += total_allocs.load(stl::memory_order_relaxed);
-      out.slow_path_allocs +=
-        slow_path_allocs.load(stl::memory_order_relaxed);
-      out.fast_path_deallocs +=
-        fast_path_deallocs.load(stl::memory_order_relaxed);
-      out.remote_deallocs += remote_deallocs.load(stl::memory_order_relaxed);
-      out.message_queue_drains +=
-        message_queue_drains.load(stl::memory_order_relaxed);
-      out.cross_thread_messages_received +=
-        cross_thread_messages_received.load(stl::memory_order_relaxed);
+      out.total_allocs.fetch_add(
+        total_allocs.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
+      out.slow_path_allocs.fetch_add(
+        slow_path_allocs.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
+      out.fast_path_deallocs.fetch_add(
+        fast_path_deallocs.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
+      out.remote_deallocs.fetch_add(
+        remote_deallocs.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
+      out.message_queue_drains.fetch_add(
+        message_queue_drains.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
+      out.cross_thread_messages_received.fetch_add(
+        cross_thread_messages_received.load(stl::memory_order_relaxed),
+        stl::memory_order_relaxed);
     }
   };
 
@@ -147,27 +218,46 @@ namespace snmalloc
     /// Live bytes per small sizeclass.  Producers leave this at zero;
     /// stats_export.cc derives it from `live_count`.  Kept so the snapshot
     /// layout does not change.
-    uint64_t live_bytes[NUM_SMALL_SIZECLASSES] = {};
+    stl::Atomic<uint64_t> live_bytes[NUM_SMALL_SIZECLASSES]{};
     /// Live object count per small sizeclass on this thread.
-    uint64_t live_count[NUM_SMALL_SIZECLASSES] = {};
+    stl::Atomic<uint64_t> live_count[NUM_SMALL_SIZECLASSES]{};
     /// Cumulative allocations per small sizeclass.  Producers leave this at
     /// zero; stats_export.cc derives it from
     /// `live_count + cumulative_dealloc`, which holds once summed over the
     /// whole pool.
-    uint64_t cumulative_alloc[NUM_SMALL_SIZECLASSES] = {};
+    stl::Atomic<uint64_t> cumulative_alloc[NUM_SMALL_SIZECLASSES]{};
     /// Cumulative deallocations per small sizeclass; only ever increases.
     /// Bumped by the freeing thread, which need not be the owning thread.
-    uint64_t cumulative_dealloc[NUM_SMALL_SIZECLASSES] = {};
+    stl::Atomic<uint64_t> cumulative_dealloc[NUM_SMALL_SIZECLASSES]{};
 
     /// Add another block's per-class counters into this one.
     void accumulate(const SizeClassStats& other) noexcept
     {
       for (size_t i = 0; i < NUM_SMALL_SIZECLASSES; i++)
       {
-        live_bytes[i] += other.live_bytes[i];
-        live_count[i] += other.live_count[i];
-        cumulative_alloc[i] += other.cumulative_alloc[i];
-        cumulative_dealloc[i] += other.cumulative_dealloc[i];
+        live_bytes[i].fetch_add(
+          other.live_bytes[i].load(stl::memory_order_relaxed),
+          stl::memory_order_relaxed);
+        live_count[i].fetch_add(
+          other.live_count[i].load(stl::memory_order_relaxed),
+          stl::memory_order_relaxed);
+        cumulative_alloc[i].fetch_add(
+          other.cumulative_alloc[i].load(stl::memory_order_relaxed),
+          stl::memory_order_relaxed);
+        cumulative_dealloc[i].fetch_add(
+          other.cumulative_dealloc[i].load(stl::memory_order_relaxed),
+          stl::memory_order_relaxed);
+      }
+    }
+
+    void reset() noexcept
+    {
+      for (size_t i = 0; i < NUM_SMALL_SIZECLASSES; i++)
+      {
+        live_bytes[i].store(0, stl::memory_order_relaxed);
+        live_count[i].store(0, stl::memory_order_relaxed);
+        cumulative_alloc[i].store(0, stl::memory_order_relaxed);
+        cumulative_dealloc[i].store(0, stl::memory_order_relaxed);
       }
     }
   };
@@ -187,12 +277,18 @@ namespace snmalloc
     {
       for (size_t i = 0; i < NUM_SMALL_SIZECLASSES; i++)
       {
-        live_bytes[i].fetch_add(s.live_bytes[i], stl::memory_order_relaxed);
-        live_count[i].fetch_add(s.live_count[i], stl::memory_order_relaxed);
+        live_bytes[i].fetch_add(
+          s.live_bytes[i].load(stl::memory_order_relaxed),
+          stl::memory_order_relaxed);
+        live_count[i].fetch_add(
+          s.live_count[i].load(stl::memory_order_relaxed),
+          stl::memory_order_relaxed);
         cumulative_alloc[i].fetch_add(
-          s.cumulative_alloc[i], stl::memory_order_relaxed);
+          s.cumulative_alloc[i].load(stl::memory_order_relaxed),
+          stl::memory_order_relaxed);
         cumulative_dealloc[i].fetch_add(
-          s.cumulative_dealloc[i], stl::memory_order_relaxed);
+          s.cumulative_dealloc[i].load(stl::memory_order_relaxed),
+          stl::memory_order_relaxed);
       }
     }
 
@@ -200,12 +296,18 @@ namespace snmalloc
     {
       for (size_t i = 0; i < NUM_SMALL_SIZECLASSES; i++)
       {
-        out.live_bytes[i] += live_bytes[i].load(stl::memory_order_relaxed);
-        out.live_count[i] += live_count[i].load(stl::memory_order_relaxed);
-        out.cumulative_alloc[i] +=
-          cumulative_alloc[i].load(stl::memory_order_relaxed);
-        out.cumulative_dealloc[i] +=
-          cumulative_dealloc[i].load(stl::memory_order_relaxed);
+        out.live_bytes[i].fetch_add(
+          live_bytes[i].load(stl::memory_order_relaxed),
+          stl::memory_order_relaxed);
+        out.live_count[i].fetch_add(
+          live_count[i].load(stl::memory_order_relaxed),
+          stl::memory_order_relaxed);
+        out.cumulative_alloc[i].fetch_add(
+          cumulative_alloc[i].load(stl::memory_order_relaxed),
+          stl::memory_order_relaxed);
+        out.cumulative_dealloc[i].fetch_add(
+          cumulative_dealloc[i].load(stl::memory_order_relaxed),
+          stl::memory_order_relaxed);
       }
     }
   };
@@ -239,7 +341,7 @@ namespace snmalloc
     SNMALLOC_FAST_PATH_INLINE void on_message_queue_drain() noexcept
     {
 #ifdef SNMALLOC_STATS_BASIC
-      frontend.message_queue_drains++;
+      frontend.message_queue_drains.fetch_add(1, stl::memory_order_relaxed);
 #endif
     }
 
@@ -247,7 +349,8 @@ namespace snmalloc
     SNMALLOC_FAST_PATH_INLINE void on_message_received() noexcept
     {
 #ifdef SNMALLOC_STATS_BASIC
-      frontend.cross_thread_messages_received++;
+      frontend.cross_thread_messages_received.fetch_add(
+        1, stl::memory_order_relaxed);
 #endif
     }
 
@@ -256,9 +359,10 @@ namespace snmalloc
     on_small_alloc_fast(smallsizeclass_t sizeclass_idx) noexcept
     {
 #ifdef SNMALLOC_STATS_BASIC
-      frontend.total_allocs++;
+      frontend.total_allocs.fetch_add(1, stl::memory_order_relaxed);
 #  ifdef SNMALLOC_STATS_FULL
-      sizeclass.live_count[sizeclass_idx]++;
+      sizeclass.live_count[sizeclass_idx].fetch_add(
+        1, stl::memory_order_relaxed);
 #  else
       UNUSED(sizeclass_idx);
 #  endif
@@ -272,10 +376,11 @@ namespace snmalloc
     on_small_refill(smallsizeclass_t sizeclass_idx) noexcept
     {
 #ifdef SNMALLOC_STATS_BASIC
-      frontend.total_allocs++;
-      frontend.slow_path_allocs++;
+      frontend.total_allocs.fetch_add(1, stl::memory_order_relaxed);
+      frontend.slow_path_allocs.fetch_add(1, stl::memory_order_relaxed);
 #  ifdef SNMALLOC_STATS_FULL
-      sizeclass.live_count[sizeclass_idx]++;
+      sizeclass.live_count[sizeclass_idx].fetch_add(
+        1, stl::memory_order_relaxed);
 #  else
       UNUSED(sizeclass_idx);
 #  endif
@@ -289,7 +394,7 @@ namespace snmalloc
     on_local_dealloc(sizeclass_t sc_full) noexcept
     {
 #ifdef SNMALLOC_STATS_BASIC
-      frontend.fast_path_deallocs++;
+      frontend.fast_path_deallocs.fetch_add(1, stl::memory_order_relaxed);
 #  ifdef SNMALLOC_STATS_FULL
       // Only small sizeclasses are in the histogram.  `live_count` cannot
       // underflow here: this path only runs for objects allocated on this same
@@ -297,8 +402,9 @@ namespace snmalloc
       if (sc_full.is_small())
       {
         smallsizeclass_t sc = sc_full.as_small();
-        sizeclass.cumulative_dealloc[sc]++;
-        sizeclass.live_count[sc]--;
+        sizeclass.cumulative_dealloc[sc].fetch_add(
+          1, stl::memory_order_relaxed);
+        sizeclass.live_count[sc].fetch_sub(1, stl::memory_order_relaxed);
       }
 #  else
       UNUSED(sc_full);
@@ -315,11 +421,12 @@ namespace snmalloc
     on_remote_dealloc(sizeclass_t sc_full) noexcept
     {
 #ifdef SNMALLOC_STATS_BASIC
-      frontend.remote_deallocs++;
+      frontend.remote_deallocs.fetch_add(1, stl::memory_order_relaxed);
 #  ifdef SNMALLOC_STATS_FULL
       if (sc_full.is_small())
       {
-        sizeclass.cumulative_dealloc[sc_full.as_small()]++;
+        sizeclass.cumulative_dealloc[sc_full.as_small()].fetch_add(
+          1, stl::memory_order_relaxed);
       }
 #  else
       UNUSED(sc_full);
@@ -342,7 +449,8 @@ namespace snmalloc
         smallsizeclass_t sc = sc_full.as_small();
         size_t objsize = sizeclass_full_to_size(sc_full);
         size_t length = delta_bytes / objsize;
-        sizeclass.live_count[sc] -= length;
+        sizeclass.live_count[sc].fetch_sub(
+          length, stl::memory_order_relaxed);
       }
 #else
       UNUSED(sc_full, delta_bytes);
@@ -360,10 +468,10 @@ namespace snmalloc
     {
 #ifdef SNMALLOC_STATS_BASIC
       frontend_stats_global().drain_from(frontend);
-      frontend = FrontendStats{};
+      frontend.reset();
 #  ifdef SNMALLOC_STATS_FULL
       size_class_stats_global().drain_from(sizeclass);
-      sizeclass = SizeClassStats{};
+      sizeclass.reset();
 #  endif
 #endif
     }

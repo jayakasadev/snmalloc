@@ -100,7 +100,7 @@ The two modes answer different questions:
 
 | | `SnMalloc::snapshot()` | `ProfilingSession::start` (streaming) |
 | - | - | - |
-| **What it captures** | Sampled allocations live at the moment you call it. | Every sampled event (alloc / dealloc / resize) as it happens. |
+| **What it captures** | Sampled allocations live at the moment you call it. | Sampled allocation and in-place resize events. |
 | **Best for** | "What is holding memory right now?" — leak triage, before/after comparisons. | "Which call site allocates fastest?" — hot-path work, churn analysis. |
 | **Bias** | Misses short-lived allocations, which are freed before the snapshot. | None, but you pay to store and aggregate every event. |
 | **Output** | A `HeapProfile`; write it with `write_pprof` / `write_flamegraph`. | A callback; your application decides how to store events (often a JSON-Lines file). |
@@ -149,9 +149,8 @@ Each `StreamSample` has an `EventKind`:
   already-sampled allocation. It carries the new `requested_size` /
   `allocated_size` and keeps the original stack and weight.
 
-An out-of-place `realloc` (snmalloc allocates a new block and frees the
-old one) arrives as a normal alloc plus a dealloc. So you can treat
-Resize as size churn on the same stack without double-counting.
+An out-of-place `realloc` may produce a normal allocation event for the
+replacement. Deallocation events are not streamed.
 
 ```rust
 use snmalloc_rs::streaming::EventKind;
@@ -235,13 +234,12 @@ Then inspect with the standard pprof tooling:
 go tool pprof -http=:8080 heap.pb
 ```
 
-Four live-heap axes are written: `inuse_objects`, `inuse_space`,
-`alloc_objects`, and `alloc_space`. The `alloc_*` values mirror the
-`inuse_*` values because a snapshot contains currently live allocations,
-not cumulative allocation history. `go tool pprof` defaults to
+Two live-heap axes are written: `inuse_objects` and `inuse_space`.
+Cumulative `alloc_*` axes are omitted because a snapshot contains currently
+live allocations, not allocation history. `go tool pprof` defaults to
 `inuse_space`, which estimates the bytes the allocator handed back,
-including sizeclass slack. The profile period records the active sampling
-interval in bytes.
+including sizeclass slack. The profile period records the sampling interval
+at snapshot time.
 
 The `Weight` argument remains for API compatibility; pprof HEAP output
 always uses the allocated-space projection. Use the `Weight` choices with

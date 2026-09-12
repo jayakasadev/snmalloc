@@ -97,8 +97,6 @@ const PPROF_RAW_MARKERS: &[&str] = &[
     "PeriodType",
     "inuse_space",
     "inuse_objects",
-    "alloc_space",
-    "alloc_objects",
 ];
 
 fn has_pprof_marker(haystack: &str) -> bool {

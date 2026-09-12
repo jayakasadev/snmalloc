@@ -7,8 +7,10 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 on:
-  # Push and pull_request triggers removed on this fork to save CI cost.
-  # Run manually from the Actions tab.
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
 
 env:

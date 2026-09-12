@@ -43,6 +43,10 @@ namespace snmalloc::profile
   /// do not depend on ds_core.
   static constexpr size_t kCacheLineSize = 64;
 
+  /// Snapshot walks hold this above zero so `NodePool::release` can defer
+  /// reuse until every in-flight reader has finished.
+  inline std::atomic<uint32_t> snapshot_readers{0};
+
   /**
    * One sampled allocation.
    *
@@ -66,9 +70,8 @@ namespace snmalloc::profile
     /// read with acquire.
     std::atomic<uintptr_t> next{0};
 
-    /// NodePool free-list link. Only touched while the node is Free, under
-    /// the pool's own CAS, so it needs no atomic.
-    SampledAlloc* pool_next{nullptr};
+    /// NodePool free-list / deferred-reclamation link.
+    std::atomic<SampledAlloc*> pool_next{nullptr};
 
     // -- payload (written once, before SampledList publication) -----------
     uintptr_t alloc_addr{0};
@@ -107,7 +110,7 @@ namespace snmalloc::profile
     SNMALLOC_FAST_PATH_INLINE void reset_for_acquire() noexcept
     {
       next.store(0, std::memory_order_relaxed);
-      pool_next = nullptr;
+      pool_next.store(nullptr, std::memory_order_relaxed);
       alloc_addr = 0;
       requested_size.store(0, std::memory_order_relaxed);
       allocated_size.store(0, std::memory_order_relaxed);

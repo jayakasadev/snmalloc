@@ -50,6 +50,17 @@ namespace snmalloc::profile
    */
   inline thread_local int64_t bytes_until_sample = 0;
 
+  SNMALLOC_FAST_PATH_INLINE int64_t
+  subtract_request(int64_t countdown, size_t requested_size) noexcept
+  {
+    if (SNMALLOC_UNLIKELY(requested_size > INT64_MAX))
+      return INT64_MIN;
+    const int64_t requested = static_cast<int64_t>(requested_size);
+    if (SNMALLOC_UNLIKELY(countdown < INT64_MIN + requested))
+      return INT64_MIN;
+    return countdown - requested;
+  }
+
   /**
    * State shared by every thread's sampler. `inline` so all translation units
    * see one copy.
@@ -114,7 +125,8 @@ namespace snmalloc::profile
       // countdown is allowed to run negative; the slow path then bails
       // without resetting it, so the next sample fires as soon as the outer
       // slow path finishes. The weight maths accounts for the overshoot.
-      hot_.bytes_until_sample -= static_cast<int64_t>(requested_size);
+      hot_.bytes_until_sample =
+        subtract_request(hot_.bytes_until_sample, requested_size);
       if (SNMALLOC_LIKELY(hot_.bytes_until_sample > 0))
       {
         last_sample_ = nullptr;
@@ -225,10 +237,11 @@ namespace snmalloc::profile
         SamplerGlobals::sampling_rate().load(std::memory_order_relaxed);
       if (SNMALLOC_UNLIKELY(rate == 0))
       {
-        // Sampling disabled: park the counter far in the future so the fast
-        // path stops coming here. `interval_at_capture_` is left alone, so
-        // re-enabling sampling still seeds via the branch below.
-        hot_.bytes_until_sample = INT64_MAX / 2;
+        // Poll infrequently while disabled. A finite value lets a later
+        // re-enable take effect after bounded allocation traffic without
+        // adding a generation load to every allocation.
+        hot_.bytes_until_sample = 64 * 1024;
+        interval_at_capture_ = 0;
         last_sample_ = nullptr;
         return false;
       }
@@ -241,8 +254,8 @@ namespace snmalloc::profile
         // Draw the first countdown from Exp(rate) rather than sampling the
         // first allocation outright, which would bias the estimator.
         seed_prng_if_needed();
-        hot_.bytes_until_sample = draw_exponential(rate, prng_step()) -
-          static_cast<int64_t>(requested_size);
+        hot_.bytes_until_sample = subtract_request(
+          draw_exponential(rate, prng_step()), requested_size);
         interval_at_capture_ = rate;
         if (hot_.bytes_until_sample > 0)
         {
@@ -253,16 +266,21 @@ namespace snmalloc::profile
         // so fall through and fire a sample.
       }
 
-      // Weight in bytes of request, counting the overshoot: the counter is
-      // <= 0 here, so this is rate + requested_size + (-counter).
-      weight_ = static_cast<uint64_t>(
-        static_cast<int64_t>(rate) -
-        static_cast<int64_t>(hot_.bytes_until_sample) +
-        static_cast<int64_t>(requested_size));
+      // The allocation crossed the sampled byte at `-counter` bytes of
+      // overshoot. This is tcmalloc's T + k - f identity, which simplifies
+      // to T - counter after the request has been subtracted.
+      const uint64_t overshoot =
+        hot_.bytes_until_sample < 0 ?
+        static_cast<uint64_t>(-(hot_.bytes_until_sample + 1)) + 1 :
+        0;
+      weight_ =
+        overshoot > UINT64_MAX - rate ? UINT64_MAX : rate + overshoot;
       interval_at_capture_ = rate;
 
-      // `+=`, not `=`, so the overshoot carries into the next interval.
-      hot_.bytes_until_sample += draw_exponential(rate, prng_step());
+      // Start beyond this allocation. The weight above represents all sample
+      // points it crossed, while resetting prevents those points from being
+      // incorrectly attributed to later allocations.
+      hot_.bytes_until_sample = draw_exponential(rate, prng_step());
 
       // Guard the work below: anything it allocates re-enters this function,
       // sees the flag, and bails.
@@ -370,6 +388,9 @@ namespace snmalloc::profile
       const double x = -std::log(u); // in (0, 36.7]
       const double bytes = static_cast<double>(mean) * x;
       // +1 keeps the countdown moving when `bytes` rounds to zero.
+      if (SNMALLOC_UNLIKELY(
+            bytes >= static_cast<double>(INT64_MAX - 1)))
+        return INT64_MAX;
       return static_cast<int64_t>(bytes) + 1;
     }
 
@@ -422,7 +443,8 @@ namespace snmalloc::profile
     size_t allocated_size,
     bool publish = true) noexcept
   {
-    bytes_until_sample -= static_cast<int64_t>(requested_size);
+    bytes_until_sample =
+      subtract_request(bytes_until_sample, requested_size);
     if (SNMALLOC_LIKELY(bytes_until_sample > 0))
       return false;
 

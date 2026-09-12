@@ -105,8 +105,9 @@ Every `SnRustProfileRawSample` has a `kind` byte:
   `requested_size` / `allocated_size` and keeps the original stack and
   weight.
 
-An out-of-place `realloc` shows up as a normal alloc plus a dealloc.
-Snapshots always report `kind == ALLOC`.
+An out-of-place `realloc` may emit a normal allocation event for the
+replacement; deallocation events are not streamed. Snapshots always report
+`kind == ALLOC`.
 
 The Rust crate calls these same exports. See
 `src/snmalloc/override/rust.cc` and `src/snmalloc/override/rust.h`.
@@ -135,8 +136,7 @@ The Rust crate writes two formats:
   [Pyroscope](https://pyroscope.io/), [Polar Signals
   Cloud](https://www.polarsignals.com/), and
   [Parca](https://www.parca.dev/). Emitted with live
-  `inuse_objects` / `inuse_space` axes and mirrored
-  `alloc_objects` / `alloc_space` compatibility axes.
+  `inuse_objects` / `inuse_space` axes.
 
 ### Measuring overhead
 

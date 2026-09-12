@@ -6,9 +6,9 @@
  * Frame-pointer walker on x86_64 / aarch64 with Linux or macOS; elsewhere a
  * stub that returns no frames.
  *
- * The frame-pointer walker is async-signal-safe: no malloc, no locks, no
- * syscalls, and no dynamically-initialised thread_local. It validates every
- * frame, so a corrupt or absent chain just yields a shorter trace.
+ * The frame-pointer walker validates every frame, so a corrupt or absent
+ * chain just yields a shorter trace. First use queries pthread stack bounds
+ * and is therefore not async-signal-safe.
  *
  * Define SNMALLOC_PROFILE_STACK_WALKER_FP or
  * SNMALLOC_PROFILE_STACK_WALKER_NULL before including this header to force
@@ -101,10 +101,11 @@ namespace snmalloc
         // Darwin gives the high end of the stack.
         void* hi = pthread_get_stackaddr_np(pthread_self());
         size_t sz = pthread_get_stacksize_np(pthread_self());
-        if (hi != nullptr && sz != 0)
+        const uintptr_t hi_u = reinterpret_cast<uintptr_t>(hi);
+        if (hi != nullptr && sz != 0 && hi_u >= sz)
         {
-          b.hi = reinterpret_cast<uintptr_t>(hi);
-          b.lo = b.hi - sz;
+          b.hi = hi_u;
+          b.lo = hi_u - sz;
           b.valid = true;
         }
 #  elif defined(__linux__)
@@ -113,11 +114,15 @@ namespace snmalloc
         {
           void* lo = nullptr;
           size_t sz = 0;
-          if (pthread_attr_getstack(&attr, &lo, &sz) == 0)
+          if (pthread_attr_getstack(&attr, &lo, &sz) == 0 && lo != nullptr)
           {
-            b.lo = reinterpret_cast<uintptr_t>(lo);
-            b.hi = b.lo + sz;
-            b.valid = true;
+            const uintptr_t lo_u = reinterpret_cast<uintptr_t>(lo);
+            if (sz != 0 && lo_u <= UINTPTR_MAX - sz)
+            {
+              b.lo = lo_u;
+              b.hi = lo_u + sz;
+              b.valid = true;
+            }
           }
           pthread_attr_destroy(&attr);
         }
@@ -187,8 +192,9 @@ namespace snmalloc
           // chain climbs on a grows-down stack, so anything else is a cycle
           // or corruption.
           if (SNMALLOC_UNLIKELY(
-                fp_u < bounds.lo || fp_u + 2 * sizeof(void*) > bounds.hi ||
-                fp_u <= prev_fp || (fp_u & (sizeof(void*) - 1)) != 0))
+                fp_u < bounds.lo || bounds.hi < 2 * sizeof(void*) ||
+                fp_u > bounds.hi - 2 * sizeof(void*) || fp_u <= prev_fp ||
+                (fp_u & (sizeof(void*) - 1)) != 0))
             break;
 
           void* next_fp_raw = fp[0];

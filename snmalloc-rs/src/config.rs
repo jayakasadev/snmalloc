@@ -81,12 +81,9 @@ pub struct ProfileConfig {
     /// production).
     pub sampling_rate: usize,
 
-    /// If `true`, [`SnMalloc::init_profiling_from_env`] will fall back
-    /// to the default sampling rate (512 KiB) when neither
-    /// `SNMALLOC_PROFILE_RATE` nor `SNMALLOC_PROFILE_ENABLE` is set in
-    /// the environment. Defaults to `false`: callers must opt in
-    /// explicitly either via the struct or via an env var, never by
-    /// accident.
+    /// If `true`, [`SnMalloc::configure_profiling`] reads the profiling
+    /// environment variables. An explicit env value wins; when neither is
+    /// set, profiling uses the default 512 KiB interval.
     pub enable_from_env: bool,
 }
 
@@ -162,9 +159,7 @@ impl SnMalloc {
     ///
     /// On the feature-off build the FFI setter is a no-op and
     /// [`SnMalloc::sampling_rate`] continues to return `0` regardless
-    /// of `cfg.sampling_rate`. The `enable_from_env` flag is recorded
-    /// only for the benefit of [`SnMalloc::init_profiling_from_env`] --
-    /// it has no immediate side effect.
+    /// of `cfg.sampling_rate`.
     ///
     /// # Example
     ///
@@ -183,8 +178,12 @@ impl SnMalloc {
     /// allocator.configure_profiling(ProfileConfig::default());
     /// ```
     pub fn configure_profiling(&self, cfg: ProfileConfig) {
-        self.set_sampling_rate(cfg.sampling_rate);
-        let _ = cfg.enable_from_env;
+        let rate = if cfg.enable_from_env {
+            resolve_rate_from_env().unwrap_or(DEFAULT_SAMPLING_RATE_BYTES)
+        } else {
+            cfg.sampling_rate
+        };
+        self.set_sampling_rate(rate);
     }
 
     /// Read `SNMALLOC_PROFILE_RATE` / `SNMALLOC_PROFILE_ENABLE` from

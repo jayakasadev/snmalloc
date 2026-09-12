@@ -1,6 +1,7 @@
 #define SNMALLOC_NAME_MANGLE(a) sn_##a
 
 #include "rust_config.h"
+#include "snmalloc/global/runtime_config.h"
 
 #ifdef SNMALLOC_PROFILE
 #  include <snmalloc/profile/addr_lookup.h>
@@ -126,6 +127,8 @@ extern "C" SNMALLOC_EXPORT bool sn_rust_profile_supported(void)
 extern "C" SNMALLOC_EXPORT void sn_rust_profile_set_sampling_rate(size_t bytes)
 {
   snmalloc::profile::Sampler::set_sampling_rate(bytes);
+  RuntimeConfig::set_sample_interval_bytes(
+    snmalloc::profile::Sampler::get_sampling_rate());
 }
 
 extern "C" SNMALLOC_EXPORT size_t sn_rust_profile_get_sampling_rate(void)

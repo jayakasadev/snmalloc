@@ -34,10 +34,9 @@ criterion = { version = "0.5", default-features = false, optional = true }
 # never reach consumers of the published crate.  `inferno` is a Rust port of
 # Brendan Gregg's `flamegraph.pl`; `tests/profile_viewer_roundtrip.rs` uses
 # it to check that `HeapProfile::write_flamegraph` output renders in a real
-# viewer.  Pinned to 0.11: 0.12 raises `rust-version` to 1.71 and adds
-# crossbeam deps.
+# viewer.
 [dev-dependencies]
-inferno = "0.11"
+inferno = "0.12"
 # Benchmark harness.  `default-features = false` skips the HTML report
 # generator (and plotters, csv, rayon); bench numbers are read from
 # `target/criterion/**/estimates.json` instead.

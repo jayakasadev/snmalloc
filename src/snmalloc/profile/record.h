@@ -71,7 +71,8 @@ namespace snmalloc::profile
    * profiler's metadata into existence.
    */
   template<typename Config>
-  SNMALLOC_FAST_PATH_INLINE ProfileSlot* find_profile_slot(void* p) noexcept
+  SNMALLOC_FAST_PATH_INLINE ProfileSlot* find_profile_slot_from_entry(
+    void* p, const typename Config::PagemapEntry& entry) noexcept
   {
     static_assert(
       config_has_profile_slot_v<Config>,
@@ -80,9 +81,6 @@ namespace snmalloc::profile
 
     using ClientMeta = typename Config::ClientMeta;
     using Storage = typename ClientMeta::StorageType;
-
-    const auto& entry =
-      Config::Backend::template get_metaentry<true>(address_cast(p));
 
     if (SNMALLOC_UNLIKELY(!entry.is_owned()))
       return nullptr;
@@ -108,34 +106,12 @@ namespace snmalloc::profile
     return &backing[index];
   }
 
-  /**
-   * Returns true when `p` was never sampled and `record_dealloc` can be
-   * skipped entirely. Inlined at the free call site so that common case
-   * costs a load and a branch.
-   */
   template<typename Config>
-  SNMALLOC_FAST_PATH_INLINE bool record_dealloc_peek(void* p) noexcept
+  SNMALLOC_FAST_PATH_INLINE ProfileSlot* find_profile_slot(void* p) noexcept
   {
-    if constexpr (!config_has_profile_slot_v<Config>)
-    {
-      (void)p;
-      return true;
-    }
-    else
-    {
-      if (SNMALLOC_UNLIKELY(p == nullptr))
-        return true;
-
-      ProfileSlot* slot = find_profile_slot<Config>(p);
-      if (SNMALLOC_LIKELY(slot == nullptr))
-        return true;
-
-      // Relaxed is enough: `record_dealloc` re-checks with a CAS.
-      if (SNMALLOC_LIKELY(slot->load(std::memory_order_relaxed) == nullptr))
-        return true;
-
-      return false;
-    }
+    const auto& entry =
+      Config::Backend::template get_metaentry<true>(address_cast(p));
+    return find_profile_slot_from_entry<Config>(p, entry);
   }
 
   /**
@@ -194,11 +170,13 @@ namespace snmalloc::profile
    * `clear_profile_slot` makes double-free and cross-thread free safe.
    */
   template<typename Config>
-  SNMALLOC_FAST_PATH_INLINE void record_dealloc(void* p) noexcept
+  SNMALLOC_FAST_PATH_INLINE void record_dealloc(
+    void* p, const typename Config::PagemapEntry& entry) noexcept
   {
     if constexpr (!config_has_profile_slot_v<Config>)
     {
       (void)p;
+      (void)entry;
       return;
     }
     else
@@ -209,7 +187,7 @@ namespace snmalloc::profile
       // Probe the slot before any re-entrancy bookkeeping: it is a plain
       // load on metadata the free path reads anyway, whereas the guard costs
       // a thread-local write even when there is no slot.
-      ProfileSlot* slot = find_profile_slot<Config>(p);
+      ProfileSlot* slot = find_profile_slot_from_entry<Config>(p, entry);
       if (SNMALLOC_LIKELY(slot == nullptr))
         return;
 
@@ -226,6 +204,23 @@ namespace snmalloc::profile
       // Re-checks with a CAS: another thread may have cleared the slot since
       // the load above.
       (void)clear_profile_slot(slot);
+    }
+  }
+
+  template<typename Config>
+  SNMALLOC_FAST_PATH_INLINE void record_dealloc(void* p) noexcept
+  {
+    if constexpr (!config_has_profile_slot_v<Config>)
+    {
+      (void)p;
+    }
+    else
+    {
+      if (SNMALLOC_UNLIKELY(p == nullptr))
+        return;
+      const auto& entry =
+        Config::Backend::template get_metaentry<true>(address_cast(p));
+      record_dealloc<Config>(p, entry);
     }
   }
 
@@ -523,23 +518,14 @@ namespace snmalloc::profile
   }
 
   template<typename Config>
-  SNMALLOC_FAST_PATH_INLINE void on_dealloc(void* p) noexcept
+  SNMALLOC_FAST_PATH_INLINE void
+  on_dealloc(void* p, const typename Config::PagemapEntry& entry) noexcept
   {
 #  if defined(SNMALLOC_PROFILE_SECONDARY_STORAGE)
     UNUSED(p);
+    UNUSED(entry);
 #  else
-    record_dealloc<Config>(p);
-#  endif
-  }
-
-  template<typename Config>
-  SNMALLOC_FAST_PATH_INLINE bool on_dealloc_peek(void* p) noexcept
-  {
-#  if defined(SNMALLOC_PROFILE_SECONDARY_STORAGE)
-    UNUSED(p);
-    return true;
-#  else
-    return record_dealloc_peek<Config>(p);
+    record_dealloc<Config>(p, entry);
 #  endif
   }
 #endif
