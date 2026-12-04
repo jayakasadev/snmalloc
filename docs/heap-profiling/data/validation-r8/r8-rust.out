@@ -1,0 +1,23 @@
+rs-default rc=0 passed=97 failed=0 warnings=0
+rs-profiling rc=0 passed=119 failed=0 warnings=0
+rs-profiling,symbolicate rc=0 passed=132 failed=0 warnings=0
+rs-stats-full rc=0 passed=109 failed=0 warnings=0
+rs-profiling,stats-full rc=0 passed=131 failed=0 warnings=0
+rs-profile-refill-secondary,stats-full rc=0 passed=131 failed=0 warnings=0
+rs-profile-secondary-storage,stats-full rc=0 passed=131 failed=0 warnings=0
+rs-stats-basic rc=0 passed=105 failed=0 warnings=0
+rs-profile-refill-sampling rc=0 passed=119 failed=0 warnings=0
+rs-profile-secondary-storage rc=0 passed=119 failed=0 warnings=0
+rs-symbolicate,profile-refill-secondary rc=0 passed=132 failed=0 warnings=0
+rs-release-default rc=0 passed=97 failed=0 warnings=0
+rs-release-profiling rc=0 passed=119 failed=0 warnings=0
+rs-release-profiling,symbolicate rc=0 passed=132 failed=0 warnings=0
+rs-release-stats-full rc=0 passed=109 failed=0 warnings=0
+rs-release-profiling,stats-full rc=0 passed=131 failed=0 warnings=0
+rs-release-profile-refill-secondary,stats-full rc=0 passed=131 failed=0 warnings=0
+rs-release-profile-secondary-storage,stats-full rc=0 passed=131 failed=0 warnings=0
+rs-release-stats-basic rc=0 passed=105 failed=0 warnings=0
+rs-release-profile-refill-sampling rc=0 passed=119 failed=0 warnings=0
+rs-release-profile-secondary-storage rc=0 passed=119 failed=0 warnings=0
+rs-release-symbolicate,profile-refill-secondary rc=0 passed=132 failed=0 warnings=0
+RUST-MATRIX-DONE

@@ -1,0 +1,32 @@
+Starting local Bazel server (8.7.0) and connecting to it...
+Computing main repo mapping: 
+Loading: 
+Loading: 1 packages loaded
+Analyzing: 16 targets (2 packages loaded, 0 targets configured)
+Analyzing: 16 targets (2 packages loaded, 0 targets configured)
+
+INFO: Analyzed 16 targets (201 packages loaded, 8435 targets configured).
+[318 / 392] [Scann] Compiling src/snmalloc/override/runtime_config.cc
+[468 / 479] 1 / 10 tests; Compiling src/snmalloc/override/rust.cc; 1s darwin-sandbox
+[470 / 479] 1 / 10 tests; Compiling Rust bin profile_accuracy_test (1 file); 0s darwin-sandbox ... (9 actions running)
+[474 / 483] 1 / 10 tests; Compiling Rust bin profile_accuracy_test (1 file); 1s darwin-sandbox ... (9 actions, 8 running)
+[484 / 488] 6 / 10 tests; Testing //snmalloc-rs:profile_accuracy_test; 0s darwin-sandbox ... (4 actions running)
+[487 / 488] 9 / 10 tests; Testing //snmalloc-rs:profile_pprof_test; 1s darwin-sandbox
+INFO: Found 6 targets and 10 test targets...
+INFO: Elapsed time: 9.019s, Critical Path: 5.82s
+INFO: 23 processes: 480 action cache hit, 30 darwin-sandbox.
+INFO: Build completed successfully, 23 total actions
+//snmalloc-rs:memory_stats_test                                 (cached) PASSED in 1.0s
+//snmalloc-rs:profile_accuracy_test                                      PASSED in 0.9s
+//snmalloc-rs:profile_lifetime_histogram_test                            PASSED in 0.7s
+//snmalloc-rs:profile_pprof_gz_test                                      PASSED in 0.7s
+//snmalloc-rs:profile_pprof_test                                         PASSED in 2.2s
+//snmalloc-rs:profile_realloc_test                                       PASSED in 0.4s
+//snmalloc-rs:profile_runtime_config_test                                PASSED in 0.6s
+//snmalloc-rs:profile_snapshot_test                                      PASSED in 0.7s
+//snmalloc-rs:profile_streaming_test                                     PASSED in 0.8s
+//snmalloc-rs:profile_symbolize_test                                     PASSED in 1.0s
+
+Executed 9 out of 10 tests: 10 tests pass.
+There were tests whose specified size is too big. Use the --test_verbose_timeout_warnings command line option to see which ones these are.
+bazel rc=0

@@ -1,0 +1,12 @@
+off rc=0 100% tests passed out of 141
+prof rc=0 100% tests passed out of 141
+refill rc=0 100% tests passed out of 141
+secondary rc=0 100% tests passed out of 141
+both rc=0 100% tests passed out of 141
+stats-basic rc=0 100% tests passed out of 141
+stats-full rc=0 100% tests passed out of 141
+stats-full-prof rc=0 100% tests passed out of 141
+tsan rc=0 100% tests passed out of 42 tsan_warnings=0
+tsan-both rc=0 100% tests passed out of 42 tsan_warnings=0
+tsan-stats rc=0 100% tests passed out of 42 tsan_warnings=0
+CMAKE-ALL-DONE

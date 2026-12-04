@@ -1,0 +1,1220 @@
+round=1 rate=524288 instr design=compiled-off-fp size=32 alloc+free=79.28
+round=1 rate=524288 instr design=compiled-off-fp size=4096 alloc+free=1017.54
+round=1 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=1 rate=524288 split design=compiled-off-fp size=32 alloc=53.93 free=44.51 samples_per_1k_ops=0.000
+round=1 rate=524288 split design=compiled-off-fp size=4096 alloc=1355.40 free=615.30 samples_per_1k_ops=0.000
+round=1 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=1 rate=524288 latency design=compiled-off-fp size=32 p50=250 p90=250 p99=292 p999=375 p9999=8583 max=43125
+round=1 rate=524288 latency design=compiled-off-fp size=4096 p50=3417 p90=3583 p99=4917 p999=12584 p9999=30375 max=4025042
+round=1 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=1 rate=524288 rss design=compiled-off-fp live=200000x64B peak_footprint_kib=15376
+round=1 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=1 rate=524288 instr design=countdown-main size=32 alloc+free=140.37
+round=1 rate=524288 instr design=countdown-main size=4096 alloc+free=1225.59
+round=1 rate=524288 samples design=countdown-main rate=524288 sampled_frees=1004875
+round=1 rate=524288 split design=countdown-main size=32 alloc=87.04 free=71.64 samples_per_1k_ops=0.063
+round=1 rate=524288 split design=countdown-main size=4096 alloc=1527.58 free=652.07 samples_per_1k_ops=7.771
+round=1 rate=524288 samples design=countdown-main rate=524288 sampled_frees=64209
+round=1 rate=524288 latency design=countdown-main size=32 p50=334 p90=375 p99=458 p999=542 p9999=8959 max=42667
+round=1 rate=524288 latency design=countdown-main size=4096 p50=3584 p90=6375 p99=10041 p999=17458 p9999=132834 max=1270834
+round=1 rate=524288 samples design=countdown-main rate=524288 sampled_frees=1010304
+round=1 rate=524288 rss design=countdown-main live=200000x64B peak_footprint_kib=15760
+round=1 rate=524288 samples design=countdown-main rate=524288 sampled_frees=23
+round=1 rate=4096 split design=countdown-main size=32 alloc=116.33 free=76.42 samples_per_1k_ops=7.761
+round=1 rate=4096 split design=countdown-main size=4096 alloc=6296.05 free=6033.39 samples_per_1k_ops=632.116
+round=1 rate=4096 samples design=countdown-main rate=4096 sampled_frees=5244490
+round=1 rate=65536 split design=countdown-main size=32 alloc=93.56 free=72.20 samples_per_1k_ops=0.488
+round=1 rate=65536 split design=countdown-main size=4096 alloc=2447.54 free=719.66 samples_per_1k_ops=60.502
+round=1 rate=65536 samples design=countdown-main rate=65536 sampled_frees=499880
+round=1 rate=4194304 split design=countdown-main size=32 alloc=86.10 free=71.55 samples_per_1k_ops=0.008
+round=1 rate=4194304 split design=countdown-main size=4096 alloc=1412.65 free=649.30 samples_per_1k_ops=0.977
+round=1 rate=4194304 samples design=countdown-main rate=4194304 sampled_frees=8075
+round=1 rate=0 split design=countdown-main size=32 alloc=86.00 free=71.55 samples_per_1k_ops=0.000
+round=1 rate=0 split design=countdown-main size=4096 alloc=1397.51 free=648.93 samples_per_1k_ops=0.000
+round=1 rate=0 samples design=countdown-main rate=0 sampled_frees=0
+round=1 rate=4096 rss design=countdown-main live=200000x64B peak_footprint_kib=28864
+round=1 rate=4096 samples design=countdown-main rate=4096 sampled_frees=3019
+round=1 rate=524288 instr design=refill-main size=32 alloc+free=111.65
+round=1 rate=524288 instr design=refill-main size=4096 alloc+free=1228.46
+round=1 rate=524288 samples design=refill-main rate=524288 sampled_frees=1004089
+round=1 rate=524288 split design=refill-main size=32 alloc=56.16 free=74.64 samples_per_1k_ops=0.064
+round=1 rate=524288 split design=refill-main size=4096 alloc=1533.06 free=655.89 samples_per_1k_ops=7.797
+round=1 rate=524288 samples design=refill-main rate=524288 sampled_frees=64426
+round=1 rate=524288 latency design=refill-main size=32 p50=291 p90=292 p99=375 p999=834 p9999=8416 max=191875
+round=1 rate=524288 latency design=refill-main size=4096 p50=3666 p90=6916 p99=11083 p999=23625 p9999=108959 max=4222208
+round=1 rate=524288 samples design=refill-main rate=524288 sampled_frees=1008049
+round=1 rate=524288 rss design=refill-main live=200000x64B peak_footprint_kib=15888
+round=1 rate=524288 samples design=refill-main rate=524288 sampled_frees=29
+round=1 rate=4096 split design=refill-main size=32 alloc=90.99 free=79.41 samples_per_1k_ops=7.830
+round=1 rate=4096 split design=refill-main size=4096 alloc=6611.60 free=6192.65 samples_per_1k_ops=632.061
+round=1 rate=4096 samples design=refill-main rate=4096 sampled_frees=5244606
+round=1 rate=65536 split design=refill-main size=32 alloc=62.83 free=75.19 samples_per_1k_ops=0.482
+round=1 rate=65536 split design=refill-main size=4096 alloc=2445.20 free=714.46 samples_per_1k_ops=60.710
+round=1 rate=65536 samples design=refill-main rate=65536 sampled_frees=501533
+round=1 rate=4194304 split design=refill-main size=32 alloc=55.09 free=74.54 samples_per_1k_ops=0.006
+round=1 rate=4194304 split design=refill-main size=4096 alloc=1410.52 free=654.49 samples_per_1k_ops=0.983
+round=1 rate=4194304 samples design=refill-main rate=4194304 sampled_frees=8106
+round=1 rate=0 split design=refill-main size=32 alloc=54.95 free=74.55 samples_per_1k_ops=0.000
+round=1 rate=0 split design=refill-main size=4096 alloc=1393.44 free=654.20 samples_per_1k_ops=0.000
+round=1 rate=0 samples design=refill-main rate=0 sampled_frees=0
+round=1 rate=4096 rss design=refill-main live=200000x64B peak_footprint_kib=29200
+round=1 rate=4096 samples design=refill-main rate=4096 sampled_frees=2996
+round=1 rate=524288 instr design=countdown-secondary size=32 alloc+free=158.39
+round=1 rate=524288 instr design=countdown-secondary size=4096 alloc+free=1106.06
+round=1 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=1004570
+round=1 rate=524288 split design=countdown-secondary size=32 alloc=133.02 free=44.54 samples_per_1k_ops=0.062
+round=1 rate=524288 split design=countdown-secondary size=4096 alloc=1503.02 free=664.65 samples_per_1k_ops=7.794
+round=1 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=64388
+round=1 rate=524288 latency design=countdown-secondary size=32 p50=417 p90=417 p99=500 p999=625 p9999=8541 max=1055834
+round=1 rate=524288 latency design=countdown-secondary size=4096 p50=3583 p90=3833 p99=5250 p999=11500 p9999=28792 max=3352792
+round=1 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=1009110
+round=1 rate=524288 rss design=countdown-secondary live=200000x64B peak_footprint_kib=15808
+round=1 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=26
+round=1 rate=4096 split design=countdown-secondary size=32 alloc=182.94 free=77.33 samples_per_1k_ops=7.789
+round=1 rate=4096 split design=countdown-secondary size=4096 alloc=8862.99 free=12233.73 samples_per_1k_ops=632.508
+round=1 rate=4096 samples design=countdown-secondary rate=4096 sampled_frees=5247938
+round=1 rate=65536 split design=countdown-secondary size=32 alloc=133.42 free=44.70 samples_per_1k_ops=0.497
+round=1 rate=65536 split design=countdown-secondary size=4096 alloc=2019.17 free=1111.13 samples_per_1k_ops=60.483
+round=1 rate=65536 samples design=countdown-secondary rate=65536 sampled_frees=499805
+round=1 rate=4194304 split design=countdown-secondary size=32 alloc=132.96 free=44.51 samples_per_1k_ops=0.008
+round=1 rate=4194304 split design=countdown-secondary size=4096 alloc=1474.98 free=642.54 samples_per_1k_ops=0.978
+round=1 rate=4194304 samples design=countdown-secondary rate=4194304 sampled_frees=8081
+round=1 rate=0 split design=countdown-secondary size=32 alloc=132.99 free=44.49 samples_per_1k_ops=0.000
+round=1 rate=0 split design=countdown-secondary size=4096 alloc=1440.37 free=615.48 samples_per_1k_ops=0.000
+round=1 rate=0 samples design=countdown-secondary rate=0 sampled_frees=0
+round=1 rate=4096 rss design=countdown-secondary live=200000x64B peak_footprint_kib=66512
+round=1 rate=4096 samples design=countdown-secondary rate=4096 sampled_frees=3131
+round=1 rate=524288 instr design=refill-secondary size=32 alloc+free=82.74
+round=1 rate=524288 instr design=refill-secondary size=4096 alloc+free=1076.50
+round=1 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=1003732
+round=1 rate=524288 split design=refill-secondary size=32 alloc=55.16 free=47.50 samples_per_1k_ops=0.059
+round=1 rate=524288 split design=refill-secondary size=4096 alloc=1471.86 free=645.37 samples_per_1k_ops=7.821
+round=1 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=64587
+round=1 rate=524288 latency design=refill-secondary size=32 p50=250 p90=250 p99=333 p999=584 p9999=1792 max=191042
+round=1 rate=524288 latency design=refill-secondary size=4096 p50=3500 p90=3709 p99=4792 p999=10959 p9999=28708 max=1506959
+round=1 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=1010944
+round=1 rate=524288 rss design=refill-secondary live=200000x64B peak_footprint_kib=15776
+round=1 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=23
+round=1 rate=4096 split design=refill-secondary size=32 alloc=110.19 free=81.04 samples_per_1k_ops=7.813
+round=1 rate=4096 split design=refill-secondary size=4096 alloc=8744.94 free=11943.19 samples_per_1k_ops=632.001
+round=1 rate=4096 samples design=refill-secondary rate=4096 sampled_frees=5243983
+round=1 rate=65536 split design=refill-secondary size=32 alloc=56.14 free=47.70 samples_per_1k_ops=0.486
+round=1 rate=65536 split design=refill-secondary size=4096 alloc=2007.80 free=1081.85 samples_per_1k_ops=60.525
+round=1 rate=65536 samples design=refill-secondary rate=65536 sampled_frees=500056
+round=1 rate=4194304 split design=refill-secondary size=32 alloc=55.02 free=47.48 samples_per_1k_ops=0.006
+round=1 rate=4194304 split design=refill-secondary size=4096 alloc=1437.51 free=644.62 samples_per_1k_ops=0.961
+round=1 rate=4194304 samples design=refill-secondary rate=4194304 sampled_frees=7932
+round=1 rate=0 split design=refill-secondary size=32 alloc=55.03 free=47.51 samples_per_1k_ops=0.000
+round=1 rate=0 split design=refill-secondary size=4096 alloc=1405.87 free=619.64 samples_per_1k_ops=0.000
+round=1 rate=0 samples design=refill-secondary rate=0 sampled_frees=0
+round=1 rate=4096 rss design=refill-secondary live=200000x64B peak_footprint_kib=63808
+round=1 rate=4096 samples design=refill-secondary rate=4096 sampled_frees=2946
+round=1 rate=524288 instr design=compiled-off size=32 alloc+free=77.28
+round=1 rate=524288 instr design=compiled-off size=4096 alloc+free=1010.99
+round=1 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=1 rate=524288 split design=compiled-off size=32 alloc=52.93 free=43.52 samples_per_1k_ops=0.000
+round=1 rate=524288 split design=compiled-off size=4096 alloc=1352.71 free=611.79 samples_per_1k_ops=0.000
+round=1 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=1 rate=524288 latency design=compiled-off size=32 p50=250 p90=250 p99=292 p999=417 p9999=7000 max=35959
+round=1 rate=524288 latency design=compiled-off size=4096 p50=3458 p90=3625 p99=5334 p999=11709 p9999=30375 max=122709
+round=1 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=1 rate=524288 rss design=compiled-off live=200000x64B peak_footprint_kib=15344
+round=1 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=2 rate=524288 instr design=countdown-main size=32 alloc+free=140.34
+round=2 rate=524288 instr design=countdown-main size=4096 alloc+free=1225.35
+round=2 rate=524288 samples design=countdown-main rate=524288 sampled_frees=1003620
+round=2 rate=524288 split design=countdown-main size=32 alloc=87.06 free=71.65 samples_per_1k_ops=0.061
+round=2 rate=524288 split design=countdown-main size=4096 alloc=1530.08 free=653.10 samples_per_1k_ops=7.786
+round=2 rate=524288 samples design=countdown-main rate=524288 sampled_frees=64315
+round=2 rate=524288 latency design=countdown-main size=32 p50=333 p90=375 p99=458 p999=875 p9999=6833 max=161584
+round=2 rate=524288 latency design=countdown-main size=4096 p50=3667 p90=6833 p99=10708 p999=19500 p9999=82709 max=1589291
+round=2 rate=524288 samples design=countdown-main rate=524288 sampled_frees=1008702
+round=2 rate=524288 rss design=countdown-main live=200000x64B peak_footprint_kib=15744
+round=2 rate=524288 samples design=countdown-main rate=524288 sampled_frees=22
+round=2 rate=4096 split design=countdown-main size=32 alloc=116.16 free=76.43 samples_per_1k_ops=7.717
+round=2 rate=4096 split design=countdown-main size=4096 alloc=6075.04 free=5756.95 samples_per_1k_ops=632.046
+round=2 rate=4096 samples design=countdown-main rate=4096 sampled_frees=5243557
+round=2 rate=65536 split design=countdown-main size=32 alloc=93.37 free=72.23 samples_per_1k_ops=0.487
+round=2 rate=65536 split design=countdown-main size=4096 alloc=2388.50 free=714.18 samples_per_1k_ops=60.617
+round=2 rate=65536 samples design=countdown-main rate=65536 sampled_frees=500813
+round=2 rate=4194304 split design=countdown-main size=32 alloc=86.08 free=71.55 samples_per_1k_ops=0.006
+round=2 rate=4194304 split design=countdown-main size=4096 alloc=1410.01 free=650.22 samples_per_1k_ops=0.970
+round=2 rate=4194304 samples design=countdown-main rate=4194304 sampled_frees=8002
+round=2 rate=0 split design=countdown-main size=32 alloc=85.99 free=71.54 samples_per_1k_ops=0.000
+round=2 rate=0 split design=countdown-main size=4096 alloc=1398.03 free=650.70 samples_per_1k_ops=0.000
+round=2 rate=0 samples design=countdown-main rate=0 sampled_frees=0
+round=2 rate=4096 rss design=countdown-main live=200000x64B peak_footprint_kib=28928
+round=2 rate=4096 samples design=countdown-main rate=4096 sampled_frees=3094
+round=2 rate=524288 instr design=refill-main size=32 alloc+free=111.64
+round=2 rate=524288 instr design=refill-main size=4096 alloc+free=1230.15
+round=2 rate=524288 samples design=refill-main rate=524288 sampled_frees=1002634
+round=2 rate=524288 split design=refill-main size=32 alloc=56.16 free=74.63 samples_per_1k_ops=0.065
+round=2 rate=524288 split design=refill-main size=4096 alloc=1533.38 free=650.79 samples_per_1k_ops=7.804
+round=2 rate=524288 samples design=refill-main rate=524288 sampled_frees=64497
+round=2 rate=524288 latency design=refill-main size=32 p50=291 p90=292 p99=375 p999=708 p9999=5625 max=44333
+round=2 rate=524288 latency design=refill-main size=4096 p50=3666 p90=6750 p99=10375 p999=18208 p9999=120334 max=1217583
+round=2 rate=524288 samples design=refill-main rate=524288 sampled_frees=1008771
+round=2 rate=524288 rss design=refill-main live=200000x64B peak_footprint_kib=15792
+round=2 rate=524288 samples design=refill-main rate=524288 sampled_frees=23
+round=2 rate=4096 split design=refill-main size=32 alloc=90.43 free=79.38 samples_per_1k_ops=7.795
+round=2 rate=4096 split design=refill-main size=4096 alloc=6313.70 free=5950.19 samples_per_1k_ops=632.280
+round=2 rate=4096 samples design=refill-main rate=4096 sampled_frees=5246112
+round=2 rate=65536 split design=refill-main size=32 alloc=62.89 free=75.19 samples_per_1k_ops=0.490
+round=2 rate=65536 split design=refill-main size=4096 alloc=2444.68 free=719.93 samples_per_1k_ops=60.721
+round=2 rate=65536 samples design=refill-main rate=65536 sampled_frees=501691
+round=2 rate=4194304 split design=refill-main size=32 alloc=55.10 free=74.56 samples_per_1k_ops=0.009
+round=2 rate=4194304 split design=refill-main size=4096 alloc=1408.43 free=653.08 samples_per_1k_ops=0.989
+round=2 rate=4194304 samples design=refill-main rate=4194304 sampled_frees=8183
+round=2 rate=0 split design=refill-main size=32 alloc=54.94 free=74.54 samples_per_1k_ops=0.000
+round=2 rate=0 split design=refill-main size=4096 alloc=1392.40 free=652.54 samples_per_1k_ops=0.000
+round=2 rate=0 samples design=refill-main rate=0 sampled_frees=0
+round=2 rate=4096 rss design=refill-main live=200000x64B peak_footprint_kib=29152
+round=2 rate=4096 samples design=refill-main rate=4096 sampled_frees=3123
+round=2 rate=524288 instr design=countdown-secondary size=32 alloc+free=158.37
+round=2 rate=524288 instr design=countdown-secondary size=4096 alloc+free=1107.97
+round=2 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=1003081
+round=2 rate=524288 split design=countdown-secondary size=32 alloc=133.03 free=44.53 samples_per_1k_ops=0.057
+round=2 rate=524288 split design=countdown-secondary size=4096 alloc=1506.23 free=667.38 samples_per_1k_ops=7.751
+round=2 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=63993
+round=2 rate=524288 latency design=countdown-secondary size=32 p50=1083 p90=1125 p99=1333 p999=3000 p9999=13917 max=85458
+round=2 rate=524288 latency design=countdown-secondary size=4096 p50=4333 p90=4584 p99=6167 p999=13041 p9999=33584 max=236250
+round=2 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=1009243
+round=2 rate=524288 rss design=countdown-secondary live=200000x64B peak_footprint_kib=15904
+round=2 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=32
+round=2 rate=4096 split design=countdown-secondary size=32 alloc=181.90 free=76.96 samples_per_1k_ops=7.750
+round=2 rate=4096 split design=countdown-secondary size=4096 alloc=8789.50 free=12313.41 samples_per_1k_ops=631.987
+round=2 rate=4096 samples design=countdown-secondary rate=4096 sampled_frees=5243340
+round=2 rate=65536 split design=countdown-secondary size=32 alloc=133.43 free=44.69 samples_per_1k_ops=0.482
+round=2 rate=65536 split design=countdown-secondary size=4096 alloc=2020.52 free=1115.92 samples_per_1k_ops=60.516
+round=2 rate=65536 samples design=countdown-secondary rate=65536 sampled_frees=499949
+round=2 rate=4194304 split design=countdown-secondary size=32 alloc=133.07 free=44.56 samples_per_1k_ops=0.009
+round=2 rate=4194304 split design=countdown-secondary size=4096 alloc=1475.86 free=640.96 samples_per_1k_ops=0.970
+round=2 rate=4194304 samples design=countdown-secondary rate=4194304 sampled_frees=8025
+round=2 rate=0 split design=countdown-secondary size=32 alloc=133.00 free=44.51 samples_per_1k_ops=0.000
+round=2 rate=0 split design=countdown-secondary size=4096 alloc=1445.46 free=615.76 samples_per_1k_ops=0.000
+round=2 rate=0 samples design=countdown-secondary rate=0 sampled_frees=0
+round=2 rate=4096 rss design=countdown-secondary live=200000x64B peak_footprint_kib=67296
+round=2 rate=4096 samples design=countdown-secondary rate=4096 sampled_frees=3180
+round=2 rate=524288 instr design=refill-secondary size=32 alloc+free=82.74
+round=2 rate=524288 instr design=refill-secondary size=4096 alloc+free=1073.98
+round=2 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=1005910
+round=2 rate=524288 split design=refill-secondary size=32 alloc=55.16 free=47.50 samples_per_1k_ops=0.060
+round=2 rate=524288 split design=refill-secondary size=4096 alloc=1472.27 free=668.58 samples_per_1k_ops=7.748
+round=2 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=63998
+round=2 rate=524288 latency design=refill-secondary size=32 p50=250 p90=250 p99=333 p999=500 p9999=8625 max=67500
+round=2 rate=524288 latency design=refill-secondary size=4096 p50=3625 p90=4250 p99=8542 p999=52958 p9999=185875 max=5849750
+round=2 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=1008694
+round=2 rate=524288 rss design=refill-secondary live=200000x64B peak_footprint_kib=15808
+round=2 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=23
+round=2 rate=4096 split design=refill-secondary size=32 alloc=110.62 free=79.59 samples_per_1k_ops=7.729
+round=2 rate=4096 split design=refill-secondary size=4096 alloc=8864.21 free=12298.14 samples_per_1k_ops=632.302
+round=2 rate=4096 samples design=refill-secondary rate=4096 sampled_frees=5245759
+round=2 rate=65536 split design=refill-secondary size=32 alloc=56.18 free=47.69 samples_per_1k_ops=0.486
+round=2 rate=65536 split design=refill-secondary size=4096 alloc=2001.85 free=1104.24 samples_per_1k_ops=60.535
+round=2 rate=65536 samples design=refill-secondary rate=65536 sampled_frees=500136
+round=2 rate=4194304 split design=refill-secondary size=32 alloc=55.04 free=47.49 samples_per_1k_ops=0.007
+round=2 rate=4194304 split design=refill-secondary size=4096 alloc=1439.63 free=643.97 samples_per_1k_ops=0.993
+round=2 rate=4194304 samples design=refill-secondary rate=4194304 sampled_frees=8196
+round=2 rate=0 split design=refill-secondary size=32 alloc=55.00 free=47.50 samples_per_1k_ops=0.000
+round=2 rate=0 split design=refill-secondary size=4096 alloc=1402.50 free=619.43 samples_per_1k_ops=0.000
+round=2 rate=0 samples design=refill-secondary rate=0 sampled_frees=0
+round=2 rate=4096 rss design=refill-secondary live=200000x64B peak_footprint_kib=64656
+round=2 rate=4096 samples design=refill-secondary rate=4096 sampled_frees=2997
+round=2 rate=524288 instr design=compiled-off size=32 alloc+free=77.28
+round=2 rate=524288 instr design=compiled-off size=4096 alloc+free=1010.24
+round=2 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=2 rate=524288 split design=compiled-off size=32 alloc=52.93 free=43.48 samples_per_1k_ops=0.000
+round=2 rate=524288 split design=compiled-off size=4096 alloc=1351.41 free=610.65 samples_per_1k_ops=0.000
+round=2 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=2 rate=524288 latency design=compiled-off size=32 p50=250 p90=250 p99=292 p999=375 p9999=7375 max=48459
+round=2 rate=524288 latency design=compiled-off size=4096 p50=3541 p90=4208 p99=8375 p999=77917 p9999=318167 max=6866875
+round=2 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=2 rate=524288 rss design=compiled-off live=200000x64B peak_footprint_kib=15360
+round=2 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=2 rate=524288 instr design=compiled-off-fp size=32 alloc+free=79.29
+round=2 rate=524288 instr design=compiled-off-fp size=4096 alloc+free=1019.63
+round=2 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=2 rate=524288 split design=compiled-off-fp size=32 alloc=53.95 free=44.52 samples_per_1k_ops=0.000
+round=2 rate=524288 split design=compiled-off-fp size=4096 alloc=1355.43 free=615.58 samples_per_1k_ops=0.000
+round=2 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=2 rate=524288 latency design=compiled-off-fp size=32 p50=250 p90=250 p99=292 p999=375 p9999=8250 max=38292
+round=2 rate=524288 latency design=compiled-off-fp size=4096 p50=3417 p90=3791 p99=7791 p999=21292 p9999=138833 max=2812458
+round=2 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=2 rate=524288 rss design=compiled-off-fp live=200000x64B peak_footprint_kib=15376
+round=2 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=3 rate=524288 instr design=refill-main size=32 alloc+free=111.65
+round=3 rate=524288 instr design=refill-main size=4096 alloc+free=1225.61
+round=3 rate=524288 samples design=refill-main rate=524288 sampled_frees=1002523
+round=3 rate=524288 split design=refill-main size=32 alloc=56.12 free=74.64 samples_per_1k_ops=0.061
+round=3 rate=524288 split design=refill-main size=4096 alloc=1530.69 free=649.49 samples_per_1k_ops=7.755
+round=3 rate=524288 samples design=refill-main rate=524288 sampled_frees=64064
+round=3 rate=524288 latency design=refill-main size=32 p50=250 p90=292 p99=375 p999=583 p9999=8250 max=45084
+round=3 rate=524288 latency design=refill-main size=4096 p50=3583 p90=6375 p99=9958 p999=16584 p9999=130000 max=4349250
+round=3 rate=524288 samples design=refill-main rate=524288 sampled_frees=1008398
+round=3 rate=524288 rss design=refill-main live=200000x64B peak_footprint_kib=15760
+round=3 rate=524288 samples design=refill-main rate=524288 sampled_frees=21
+round=3 rate=4096 split design=refill-main size=32 alloc=90.27 free=79.37 samples_per_1k_ops=7.735
+round=3 rate=4096 split design=refill-main size=4096 alloc=6614.30 free=6283.39 samples_per_1k_ops=632.271
+round=3 rate=4096 samples design=refill-main rate=4096 sampled_frees=5245552
+round=3 rate=65536 split design=refill-main size=32 alloc=62.84 free=75.24 samples_per_1k_ops=0.489
+round=3 rate=65536 split design=refill-main size=4096 alloc=2462.53 free=724.51 samples_per_1k_ops=60.550
+round=3 rate=65536 samples design=refill-main rate=65536 sampled_frees=500287
+round=3 rate=4194304 split design=refill-main size=32 alloc=55.09 free=74.56 samples_per_1k_ops=0.007
+round=3 rate=4194304 split design=refill-main size=4096 alloc=1406.78 free=652.55 samples_per_1k_ops=0.991
+round=3 rate=4194304 samples design=refill-main rate=4194304 sampled_frees=8185
+round=3 rate=0 split design=refill-main size=32 alloc=54.94 free=74.54 samples_per_1k_ops=0.000
+round=3 rate=0 split design=refill-main size=4096 alloc=1391.96 free=652.21 samples_per_1k_ops=0.000
+round=3 rate=0 samples design=refill-main rate=0 sampled_frees=0
+round=3 rate=4096 rss design=refill-main live=200000x64B peak_footprint_kib=29504
+round=3 rate=4096 samples design=refill-main rate=4096 sampled_frees=3074
+round=3 rate=524288 instr design=countdown-secondary size=32 alloc+free=158.39
+round=3 rate=524288 instr design=countdown-secondary size=4096 alloc+free=1104.97
+round=3 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=1002113
+round=3 rate=524288 split design=countdown-secondary size=32 alloc=133.04 free=44.53 samples_per_1k_ops=0.064
+round=3 rate=524288 split design=countdown-secondary size=4096 alloc=1505.70 free=665.72 samples_per_1k_ops=7.797
+round=3 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=64427
+round=3 rate=524288 latency design=countdown-secondary size=32 p50=416 p90=417 p99=500 p999=584 p9999=10500 max=43125
+round=3 rate=524288 latency design=countdown-secondary size=4096 p50=3584 p90=4166 p99=8708 p999=61250 p9999=248500 max=10840583
+round=3 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=1008785
+round=3 rate=524288 rss design=countdown-secondary live=200000x64B peak_footprint_kib=15808
+round=3 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=26
+round=3 rate=4096 split design=countdown-secondary size=32 alloc=184.40 free=77.35 samples_per_1k_ops=7.847
+round=3 rate=4096 split design=countdown-secondary size=4096 alloc=8834.95 free=12361.09 samples_per_1k_ops=632.275
+round=3 rate=4096 samples design=countdown-secondary rate=4096 sampled_frees=5246499
+round=3 rate=65536 split design=countdown-secondary size=32 alloc=133.43 free=44.70 samples_per_1k_ops=0.498
+round=3 rate=65536 split design=countdown-secondary size=4096 alloc=2016.30 free=1090.51 samples_per_1k_ops=60.663
+round=3 rate=65536 samples design=countdown-secondary rate=65536 sampled_frees=501282
+round=3 rate=4194304 split design=countdown-secondary size=32 alloc=132.99 free=44.51 samples_per_1k_ops=0.008
+round=3 rate=4194304 split design=countdown-secondary size=4096 alloc=1479.03 free=643.79 samples_per_1k_ops=0.972
+round=3 rate=4194304 samples design=countdown-secondary rate=4194304 sampled_frees=8029
+round=3 rate=0 split design=countdown-secondary size=32 alloc=133.01 free=44.50 samples_per_1k_ops=0.000
+round=3 rate=0 split design=countdown-secondary size=4096 alloc=1443.09 free=615.48 samples_per_1k_ops=0.000
+round=3 rate=0 samples design=countdown-secondary rate=0 sampled_frees=0
+round=3 rate=4096 rss design=countdown-secondary live=200000x64B peak_footprint_kib=65760
+round=3 rate=4096 samples design=countdown-secondary rate=4096 sampled_frees=3085
+round=3 rate=524288 instr design=refill-secondary size=32 alloc+free=82.74
+round=3 rate=524288 instr design=refill-secondary size=4096 alloc+free=1074.01
+round=3 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=1003407
+round=3 rate=524288 split design=refill-secondary size=32 alloc=55.19 free=47.52 samples_per_1k_ops=0.063
+round=3 rate=524288 split design=refill-secondary size=4096 alloc=1475.86 free=668.91 samples_per_1k_ops=7.796
+round=3 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=64412
+round=3 rate=524288 latency design=refill-secondary size=32 p50=250 p90=250 p99=333 p999=542 p9999=6750 max=251875
+round=3 rate=524288 latency design=refill-secondary size=4096 p50=3500 p90=3708 p99=4625 p999=11875 p9999=21250 max=253916
+round=3 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=1011309
+round=3 rate=524288 rss design=refill-secondary live=200000x64B peak_footprint_kib=15968
+round=3 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=34
+round=3 rate=4096 split design=refill-secondary size=32 alloc=111.73 free=79.70 samples_per_1k_ops=7.788
+round=3 rate=4096 split design=refill-secondary size=4096 alloc=8706.52 free=12034.77 samples_per_1k_ops=631.995
+round=3 rate=4096 samples design=refill-secondary rate=4096 sampled_frees=5243719
+round=3 rate=65536 split design=refill-secondary size=32 alloc=56.09 free=47.69 samples_per_1k_ops=0.470
+round=3 rate=65536 split design=refill-secondary size=4096 alloc=1994.35 free=1135.43 samples_per_1k_ops=60.566
+round=3 rate=65536 samples design=refill-secondary rate=65536 sampled_frees=500261
+round=3 rate=4194304 split design=refill-secondary size=32 alloc=55.05 free=47.49 samples_per_1k_ops=0.010
+round=3 rate=4194304 split design=refill-secondary size=4096 alloc=1439.27 free=623.02 samples_per_1k_ops=0.964
+round=3 rate=4194304 samples design=refill-secondary rate=4194304 sampled_frees=7989
+round=3 rate=0 split design=refill-secondary size=32 alloc=55.01 free=47.51 samples_per_1k_ops=0.000
+round=3 rate=0 split design=refill-secondary size=4096 alloc=1401.01 free=618.53 samples_per_1k_ops=0.000
+round=3 rate=0 samples design=refill-secondary rate=0 sampled_frees=0
+round=3 rate=4096 rss design=refill-secondary live=200000x64B peak_footprint_kib=66448
+round=3 rate=4096 samples design=refill-secondary rate=4096 sampled_frees=3105
+round=3 rate=524288 instr design=compiled-off size=32 alloc+free=77.28
+round=3 rate=524288 instr design=compiled-off size=4096 alloc+free=1008.75
+round=3 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=3 rate=524288 split design=compiled-off size=32 alloc=52.92 free=43.48 samples_per_1k_ops=0.000
+round=3 rate=524288 split design=compiled-off size=4096 alloc=1350.84 free=611.21 samples_per_1k_ops=0.000
+round=3 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=3 rate=524288 latency design=compiled-off size=32 p50=250 p90=250 p99=292 p999=375 p9999=6333 max=105833
+round=3 rate=524288 latency design=compiled-off size=4096 p50=3375 p90=3541 p99=4417 p999=12292 p9999=20125 max=6952584
+round=3 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=3 rate=524288 rss design=compiled-off live=200000x64B peak_footprint_kib=15360
+round=3 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=3 rate=524288 instr design=compiled-off-fp size=32 alloc+free=79.29
+round=3 rate=524288 instr design=compiled-off-fp size=4096 alloc+free=1016.64
+round=3 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=3 rate=524288 split design=compiled-off-fp size=32 alloc=53.93 free=44.50 samples_per_1k_ops=0.000
+round=3 rate=524288 split design=compiled-off-fp size=4096 alloc=1357.58 free=615.41 samples_per_1k_ops=0.000
+round=3 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=3 rate=524288 latency design=compiled-off-fp size=32 p50=250 p90=250 p99=292 p999=375 p9999=8375 max=45584
+round=3 rate=524288 latency design=compiled-off-fp size=4096 p50=3375 p90=3500 p99=4375 p999=11583 p9999=20166 max=5088167
+round=3 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=3 rate=524288 rss design=compiled-off-fp live=200000x64B peak_footprint_kib=15360
+round=3 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=3 rate=524288 instr design=countdown-main size=32 alloc+free=140.36
+round=3 rate=524288 instr design=countdown-main size=4096 alloc+free=1222.44
+round=3 rate=524288 samples design=countdown-main rate=524288 sampled_frees=1005458
+round=3 rate=524288 split design=countdown-main size=32 alloc=87.06 free=71.63 samples_per_1k_ops=0.064
+round=3 rate=524288 split design=countdown-main size=4096 alloc=1528.52 free=652.15 samples_per_1k_ops=7.747
+round=3 rate=524288 samples design=countdown-main rate=524288 sampled_frees=64015
+round=3 rate=524288 latency design=countdown-main size=32 p50=333 p90=375 p99=458 p999=542 p9999=8625 max=53875
+round=3 rate=524288 latency design=countdown-main size=4096 p50=3625 p90=6583 p99=11292 p999=34000 p9999=174583 max=6167375
+round=3 rate=524288 samples design=countdown-main rate=524288 sampled_frees=1008007
+round=3 rate=524288 rss design=countdown-main live=200000x64B peak_footprint_kib=15792
+round=3 rate=524288 samples design=countdown-main rate=524288 sampled_frees=24
+round=3 rate=4096 split design=countdown-main size=32 alloc=117.19 free=76.58 samples_per_1k_ops=7.757
+round=3 rate=4096 split design=countdown-main size=4096 alloc=6474.94 free=6234.26 samples_per_1k_ops=632.409
+round=3 rate=4096 samples design=countdown-main rate=4096 sampled_frees=5246858
+round=3 rate=65536 split design=countdown-main size=32 alloc=93.41 free=72.22 samples_per_1k_ops=0.491
+round=3 rate=65536 split design=countdown-main size=4096 alloc=2452.29 free=720.91 samples_per_1k_ops=60.504
+round=3 rate=65536 samples design=countdown-main rate=65536 sampled_frees=499921
+round=3 rate=4194304 split design=countdown-main size=32 alloc=86.08 free=71.56 samples_per_1k_ops=0.006
+round=3 rate=4194304 split design=countdown-main size=4096 alloc=1409.07 free=649.32 samples_per_1k_ops=0.964
+round=3 rate=4194304 samples design=countdown-main rate=4194304 sampled_frees=7950
+round=3 rate=0 split design=countdown-main size=32 alloc=85.99 free=71.55 samples_per_1k_ops=0.000
+round=3 rate=0 split design=countdown-main size=4096 alloc=1397.10 free=649.17 samples_per_1k_ops=0.000
+round=3 rate=0 samples design=countdown-main rate=0 sampled_frees=0
+round=3 rate=4096 rss design=countdown-main live=200000x64B peak_footprint_kib=28864
+round=3 rate=4096 samples design=countdown-main rate=4096 sampled_frees=3156
+round=4 rate=524288 instr design=countdown-secondary size=32 alloc+free=158.39
+round=4 rate=524288 instr design=countdown-secondary size=4096 alloc+free=1106.51
+round=4 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=1005014
+round=4 rate=524288 split design=countdown-secondary size=32 alloc=133.02 free=44.52 samples_per_1k_ops=0.059
+round=4 rate=524288 split design=countdown-secondary size=4096 alloc=1506.93 free=664.01 samples_per_1k_ops=7.772
+round=4 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=64187
+round=4 rate=524288 latency design=countdown-secondary size=32 p50=416 p90=417 p99=500 p999=625 p9999=9667 max=35125
+round=4 rate=524288 latency design=countdown-secondary size=4096 p50=3541 p90=3750 p99=4667 p999=12458 p9999=25458 max=303625
+round=4 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=1008075
+round=4 rate=524288 rss design=countdown-secondary live=200000x64B peak_footprint_kib=15888
+round=4 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=30
+round=4 rate=4096 split design=countdown-secondary size=32 alloc=183.29 free=77.14 samples_per_1k_ops=7.770
+round=4 rate=4096 split design=countdown-secondary size=4096 alloc=9037.10 free=12664.17 samples_per_1k_ops=632.416
+round=4 rate=4096 samples design=countdown-secondary rate=4096 sampled_frees=5247031
+round=4 rate=65536 split design=countdown-secondary size=32 alloc=133.47 free=44.73 samples_per_1k_ops=0.490
+round=4 rate=65536 split design=countdown-secondary size=4096 alloc=2024.16 free=1116.64 samples_per_1k_ops=60.541
+round=4 rate=65536 samples design=countdown-secondary rate=65536 sampled_frees=500217
+round=4 rate=4194304 split design=countdown-secondary size=32 alloc=132.97 free=44.50 samples_per_1k_ops=0.008
+round=4 rate=4194304 split design=countdown-secondary size=4096 alloc=1475.62 free=641.42 samples_per_1k_ops=0.960
+round=4 rate=4194304 samples design=countdown-secondary rate=4194304 sampled_frees=7931
+round=4 rate=0 split design=countdown-secondary size=32 alloc=132.97 free=44.51 samples_per_1k_ops=0.000
+round=4 rate=0 split design=countdown-secondary size=4096 alloc=1441.62 free=616.31 samples_per_1k_ops=0.000
+round=4 rate=0 samples design=countdown-secondary rate=0 sampled_frees=0
+round=4 rate=4096 rss design=countdown-secondary live=200000x64B peak_footprint_kib=65456
+round=4 rate=4096 samples design=countdown-secondary rate=4096 sampled_frees=3067
+round=4 rate=524288 instr design=refill-secondary size=32 alloc+free=82.74
+round=4 rate=524288 instr design=refill-secondary size=4096 alloc+free=1076.02
+round=4 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=1002607
+round=4 rate=524288 split design=refill-secondary size=32 alloc=55.14 free=47.51 samples_per_1k_ops=0.059
+round=4 rate=524288 split design=refill-secondary size=4096 alloc=1475.71 free=670.92 samples_per_1k_ops=7.762
+round=4 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=64107
+round=4 rate=524288 latency design=refill-secondary size=32 p50=250 p90=292 p99=334 p999=708 p9999=8375 max=78167
+round=4 rate=524288 latency design=refill-secondary size=4096 p50=3625 p90=4000 p99=5083 p999=16416 p9999=51500 max=3666792
+round=4 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=1010150
+round=4 rate=524288 rss design=refill-secondary live=200000x64B peak_footprint_kib=15792
+round=4 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=23
+round=4 rate=4096 split design=refill-secondary size=32 alloc=110.97 free=80.94 samples_per_1k_ops=7.819
+round=4 rate=4096 split design=refill-secondary size=4096 alloc=9048.33 free=12527.75 samples_per_1k_ops=632.003
+round=4 rate=4096 samples design=refill-secondary rate=4096 sampled_frees=5244044
+round=4 rate=65536 split design=refill-secondary size=32 alloc=56.23 free=47.70 samples_per_1k_ops=0.493
+round=4 rate=65536 split design=refill-secondary size=4096 alloc=2007.88 free=1106.68 samples_per_1k_ops=60.728
+round=4 rate=65536 samples design=refill-secondary rate=65536 sampled_frees=501769
+round=4 rate=4194304 split design=refill-secondary size=32 alloc=55.05 free=47.50 samples_per_1k_ops=0.008
+round=4 rate=4194304 split design=refill-secondary size=4096 alloc=1438.49 free=643.92 samples_per_1k_ops=0.992
+round=4 rate=4194304 samples design=refill-secondary rate=4194304 sampled_frees=8198
+round=4 rate=0 split design=refill-secondary size=32 alloc=55.00 free=47.50 samples_per_1k_ops=0.000
+round=4 rate=0 split design=refill-secondary size=4096 alloc=1403.32 free=618.50 samples_per_1k_ops=0.000
+round=4 rate=0 samples design=refill-secondary rate=0 sampled_frees=0
+round=4 rate=4096 rss design=refill-secondary live=200000x64B peak_footprint_kib=63200
+round=4 rate=4096 samples design=refill-secondary rate=4096 sampled_frees=2907
+round=4 rate=524288 instr design=compiled-off size=32 alloc+free=77.28
+round=4 rate=524288 instr design=compiled-off size=4096 alloc+free=1010.17
+round=4 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=4 rate=524288 split design=compiled-off size=32 alloc=52.94 free=43.49 samples_per_1k_ops=0.000
+round=4 rate=524288 split design=compiled-off size=4096 alloc=1350.77 free=610.32 samples_per_1k_ops=0.000
+round=4 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=4 rate=524288 latency design=compiled-off size=32 p50=250 p90=250 p99=292 p999=416 p9999=12333 max=48500
+round=4 rate=524288 latency design=compiled-off size=4096 p50=3500 p90=4083 p99=8208 p999=60250 p9999=230583 max=9050125
+round=4 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=4 rate=524288 rss design=compiled-off live=200000x64B peak_footprint_kib=15344
+round=4 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=4 rate=524288 instr design=compiled-off-fp size=32 alloc+free=79.28
+round=4 rate=524288 instr design=compiled-off-fp size=4096 alloc+free=1020.02
+round=4 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=4 rate=524288 split design=compiled-off-fp size=32 alloc=53.97 free=44.52 samples_per_1k_ops=0.000
+round=4 rate=524288 split design=compiled-off-fp size=4096 alloc=1359.41 free=618.46 samples_per_1k_ops=0.000
+round=4 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=4 rate=524288 latency design=compiled-off-fp size=32 p50=250 p90=250 p99=292 p999=375 p9999=7750 max=48167
+round=4 rate=524288 latency design=compiled-off-fp size=4096 p50=3458 p90=3667 p99=5042 p999=16209 p9999=138583 max=4024250
+round=4 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=4 rate=524288 rss design=compiled-off-fp live=200000x64B peak_footprint_kib=15376
+round=4 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=4 rate=524288 instr design=countdown-main size=32 alloc+free=140.36
+round=4 rate=524288 instr design=countdown-main size=4096 alloc+free=1224.44
+round=4 rate=524288 samples design=countdown-main rate=524288 sampled_frees=1004747
+round=4 rate=524288 split design=countdown-main size=32 alloc=87.07 free=71.64 samples_per_1k_ops=0.063
+round=4 rate=524288 split design=countdown-main size=4096 alloc=1528.70 free=652.08 samples_per_1k_ops=7.830
+round=4 rate=524288 samples design=countdown-main rate=524288 sampled_frees=64691
+round=4 rate=524288 latency design=countdown-main size=32 p50=334 p90=375 p99=458 p999=542 p9999=8417 max=42625
+round=4 rate=524288 latency design=countdown-main size=4096 p50=3750 p90=6708 p99=11083 p999=31167 p9999=138167 max=4874792
+round=4 rate=524288 samples design=countdown-main rate=524288 sampled_frees=1007939
+round=4 rate=524288 rss design=countdown-main live=200000x64B peak_footprint_kib=15840
+round=4 rate=524288 samples design=countdown-main rate=524288 sampled_frees=28
+round=4 rate=4096 split design=countdown-main size=32 alloc=116.61 free=76.47 samples_per_1k_ops=7.753
+round=4 rate=4096 split design=countdown-main size=4096 alloc=6322.92 free=6081.02 samples_per_1k_ops=632.426
+round=4 rate=4096 samples design=countdown-main rate=4096 sampled_frees=5246972
+round=4 rate=65536 split design=countdown-main size=32 alloc=93.40 free=72.24 samples_per_1k_ops=0.494
+round=4 rate=65536 split design=countdown-main size=4096 alloc=2408.40 free=714.51 samples_per_1k_ops=60.537
+round=4 rate=65536 samples design=countdown-main rate=65536 sampled_frees=500215
+round=4 rate=4194304 split design=countdown-main size=32 alloc=86.04 free=71.56 samples_per_1k_ops=0.006
+round=4 rate=4194304 split design=countdown-main size=4096 alloc=1409.72 free=649.69 samples_per_1k_ops=0.972
+round=4 rate=4194304 samples design=countdown-main rate=4194304 sampled_frees=8015
+round=4 rate=0 split design=countdown-main size=32 alloc=85.97 free=71.54 samples_per_1k_ops=0.000
+round=4 rate=0 split design=countdown-main size=4096 alloc=1399.29 free=650.04 samples_per_1k_ops=0.000
+round=4 rate=0 samples design=countdown-main rate=0 sampled_frees=0
+round=4 rate=4096 rss design=countdown-main live=200000x64B peak_footprint_kib=28944
+round=4 rate=4096 samples design=countdown-main rate=4096 sampled_frees=3163
+round=4 rate=524288 instr design=refill-main size=32 alloc+free=111.64
+round=4 rate=524288 instr design=refill-main size=4096 alloc+free=1227.85
+round=4 rate=524288 samples design=refill-main rate=524288 sampled_frees=1003566
+round=4 rate=524288 split design=refill-main size=32 alloc=55.98 free=74.61 samples_per_1k_ops=0.056
+round=4 rate=524288 split design=refill-main size=4096 alloc=1527.84 free=655.11 samples_per_1k_ops=7.794
+round=4 rate=524288 samples design=refill-main rate=524288 sampled_frees=64341
+round=4 rate=524288 latency design=refill-main size=32 p50=250 p90=292 p99=375 p999=541 p9999=8083 max=42000
+round=4 rate=524288 latency design=refill-main size=4096 p50=3708 p90=7250 p99=14500 p999=97625 p9999=453709 max=5064959
+round=4 rate=524288 samples design=refill-main rate=524288 sampled_frees=1007238
+round=4 rate=524288 rss design=refill-main live=200000x64B peak_footprint_kib=15856
+round=4 rate=524288 samples design=refill-main rate=524288 sampled_frees=27
+round=4 rate=4096 split design=refill-main size=32 alloc=90.90 free=79.44 samples_per_1k_ops=7.779
+round=4 rate=4096 split design=refill-main size=4096 alloc=6526.75 free=6072.39 samples_per_1k_ops=632.238
+round=4 rate=4096 samples design=refill-main rate=4096 sampled_frees=5245646
+round=4 rate=65536 split design=refill-main size=32 alloc=63.03 free=75.19 samples_per_1k_ops=0.497
+round=4 rate=65536 split design=refill-main size=4096 alloc=2412.41 free=716.98 samples_per_1k_ops=60.559
+round=4 rate=65536 samples design=refill-main rate=65536 sampled_frees=500421
+round=4 rate=4194304 split design=refill-main size=32 alloc=55.13 free=74.57 samples_per_1k_ops=0.008
+round=4 rate=4194304 split design=refill-main size=4096 alloc=1409.73 free=653.15 samples_per_1k_ops=0.946
+round=4 rate=4194304 samples design=refill-main rate=4194304 sampled_frees=7816
+round=4 rate=0 split design=refill-main size=32 alloc=54.96 free=74.56 samples_per_1k_ops=0.000
+round=4 rate=0 split design=refill-main size=4096 alloc=1396.95 free=658.10 samples_per_1k_ops=0.000
+round=4 rate=0 samples design=refill-main rate=0 sampled_frees=0
+round=4 rate=4096 rss design=refill-main live=200000x64B peak_footprint_kib=28560
+round=4 rate=4096 samples design=refill-main rate=4096 sampled_frees=2810
+round=5 rate=524288 instr design=refill-secondary size=32 alloc+free=82.73
+round=5 rate=524288 instr design=refill-secondary size=4096 alloc+free=1076.21
+round=5 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=1003614
+round=5 rate=524288 split design=refill-secondary size=32 alloc=55.15 free=47.51 samples_per_1k_ops=0.058
+round=5 rate=524288 split design=refill-secondary size=4096 alloc=1476.17 free=647.82 samples_per_1k_ops=7.802
+round=5 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=64419
+round=5 rate=524288 latency design=refill-secondary size=32 p50=250 p90=291 p99=334 p999=792 p9999=8167 max=578750
+round=5 rate=524288 latency design=refill-secondary size=4096 p50=3625 p90=4459 p99=5792 p999=9916 p9999=28750 max=572458
+round=5 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=1008741
+round=5 rate=524288 rss design=refill-secondary live=200000x64B peak_footprint_kib=15824
+round=5 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=25
+round=5 rate=4096 split design=refill-secondary size=32 alloc=110.68 free=81.34 samples_per_1k_ops=7.840
+round=5 rate=4096 split design=refill-secondary size=4096 alloc=8980.79 free=12242.82 samples_per_1k_ops=631.828
+round=5 rate=4096 samples design=refill-secondary rate=4096 sampled_frees=5242781
+round=5 rate=65536 split design=refill-secondary size=32 alloc=56.21 free=47.70 samples_per_1k_ops=0.492
+round=5 rate=65536 split design=refill-secondary size=4096 alloc=1999.25 free=1082.31 samples_per_1k_ops=60.556
+round=5 rate=65536 samples design=refill-secondary rate=65536 sampled_frees=500353
+round=5 rate=4194304 split design=refill-secondary size=32 alloc=55.01 free=47.48 samples_per_1k_ops=0.007
+round=5 rate=4194304 split design=refill-secondary size=4096 alloc=1444.43 free=630.86 samples_per_1k_ops=0.989
+round=5 rate=4194304 samples design=refill-secondary rate=4194304 sampled_frees=8162
+round=5 rate=0 split design=refill-secondary size=32 alloc=55.02 free=47.72 samples_per_1k_ops=0.000
+round=5 rate=0 split design=refill-secondary size=4096 alloc=1411.93 free=641.76 samples_per_1k_ops=0.000
+round=5 rate=0 samples design=refill-secondary rate=0 sampled_frees=0
+round=5 rate=4096 rss design=refill-secondary live=200000x64B peak_footprint_kib=64512
+round=5 rate=4096 samples design=refill-secondary rate=4096 sampled_frees=2988
+round=5 rate=524288 instr design=compiled-off size=32 alloc+free=77.28
+round=5 rate=524288 instr design=compiled-off size=4096 alloc+free=1010.40
+round=5 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=5 rate=524288 split design=compiled-off size=32 alloc=52.93 free=43.49 samples_per_1k_ops=0.000
+round=5 rate=524288 split design=compiled-off size=4096 alloc=1354.56 free=614.03 samples_per_1k_ops=0.000
+round=5 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=5 rate=524288 latency design=compiled-off size=32 p50=250 p90=250 p99=333 p999=417 p9999=958 max=1717958
+round=5 rate=524288 latency design=compiled-off size=4096 p50=3541 p90=3833 p99=5541 p999=12000 p9999=56417 max=3417250
+round=5 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=5 rate=524288 rss design=compiled-off live=200000x64B peak_footprint_kib=15376
+round=5 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=5 rate=524288 instr design=compiled-off-fp size=32 alloc+free=79.28
+round=5 rate=524288 instr design=compiled-off-fp size=4096 alloc+free=1020.71
+round=5 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=5 rate=524288 split design=compiled-off-fp size=32 alloc=53.94 free=44.52 samples_per_1k_ops=0.000
+round=5 rate=524288 split design=compiled-off-fp size=4096 alloc=1357.10 free=615.79 samples_per_1k_ops=0.000
+round=5 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=5 rate=524288 latency design=compiled-off-fp size=32 p50=250 p90=250 p99=333 p999=500 p9999=3459 max=425625
+round=5 rate=524288 latency design=compiled-off-fp size=4096 p50=3500 p90=4083 p99=5292 p999=9500 p9999=28666 max=636792
+round=5 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=5 rate=524288 rss design=compiled-off-fp live=200000x64B peak_footprint_kib=15360
+round=5 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=5 rate=524288 instr design=countdown-main size=32 alloc+free=140.34
+round=5 rate=524288 instr design=countdown-main size=4096 alloc+free=1223.58
+round=5 rate=524288 samples design=countdown-main rate=524288 sampled_frees=1005563
+round=5 rate=524288 split design=countdown-main size=32 alloc=87.06 free=71.64 samples_per_1k_ops=0.063
+round=5 rate=524288 split design=countdown-main size=4096 alloc=1530.25 free=652.40 samples_per_1k_ops=7.789
+round=5 rate=524288 samples design=countdown-main rate=524288 sampled_frees=64356
+round=5 rate=524288 latency design=countdown-main size=32 p50=334 p90=375 p99=458 p999=584 p9999=6500 max=3299375
+round=5 rate=524288 latency design=countdown-main size=4096 p50=3708 p90=6584 p99=10250 p999=18750 p9999=132542 max=7815542
+round=5 rate=524288 samples design=countdown-main rate=524288 sampled_frees=1008367
+round=5 rate=524288 rss design=countdown-main live=200000x64B peak_footprint_kib=15792
+round=5 rate=524288 samples design=countdown-main rate=524288 sampled_frees=25
+round=5 rate=4096 split design=countdown-main size=32 alloc=116.13 free=76.43 samples_per_1k_ops=7.730
+round=5 rate=4096 split design=countdown-main size=4096 alloc=6441.68 free=6157.22 samples_per_1k_ops=631.822
+round=5 rate=4096 samples design=countdown-main rate=4096 sampled_frees=5241827
+round=5 rate=65536 split design=countdown-main size=32 alloc=93.63 free=72.27 samples_per_1k_ops=0.491
+round=5 rate=65536 split design=countdown-main size=4096 alloc=2470.13 free=731.42 samples_per_1k_ops=60.494
+round=5 rate=65536 samples design=countdown-main rate=65536 sampled_frees=499832
+round=5 rate=4194304 split design=countdown-main size=32 alloc=86.06 free=71.56 samples_per_1k_ops=0.008
+round=5 rate=4194304 split design=countdown-main size=4096 alloc=1408.36 free=649.55 samples_per_1k_ops=0.955
+round=5 rate=4194304 samples design=countdown-main rate=4194304 sampled_frees=7897
+round=5 rate=0 split design=countdown-main size=32 alloc=85.99 free=71.54 samples_per_1k_ops=0.000
+round=5 rate=0 split design=countdown-main size=4096 alloc=1395.64 free=649.08 samples_per_1k_ops=0.000
+round=5 rate=0 samples design=countdown-main rate=0 sampled_frees=0
+round=5 rate=4096 rss design=countdown-main live=200000x64B peak_footprint_kib=28880
+round=5 rate=4096 samples design=countdown-main rate=4096 sampled_frees=3101
+round=5 rate=524288 instr design=refill-main size=32 alloc+free=111.63
+round=5 rate=524288 instr design=refill-main size=4096 alloc+free=1230.32
+round=5 rate=524288 samples design=refill-main rate=524288 sampled_frees=1002116
+round=5 rate=524288 split design=refill-main size=32 alloc=56.14 free=74.63 samples_per_1k_ops=0.060
+round=5 rate=524288 split design=refill-main size=4096 alloc=1532.81 free=655.42 samples_per_1k_ops=7.765
+round=5 rate=524288 samples design=refill-main rate=524288 sampled_frees=64136
+round=5 rate=524288 latency design=refill-main size=32 p50=291 p90=292 p99=375 p999=583 p9999=3375 max=674333
+round=5 rate=524288 latency design=refill-main size=4096 p50=3792 p90=7250 p99=12792 p999=65250 p9999=228708 max=7053750
+round=5 rate=524288 samples design=refill-main rate=524288 sampled_frees=1008202
+round=5 rate=524288 rss design=refill-main live=200000x64B peak_footprint_kib=15680
+round=5 rate=524288 samples design=refill-main rate=524288 sampled_frees=16
+round=5 rate=4096 split design=refill-main size=32 alloc=90.90 free=79.47 samples_per_1k_ops=7.774
+round=5 rate=4096 split design=refill-main size=4096 alloc=6634.87 free=6222.13 samples_per_1k_ops=632.068
+round=5 rate=4096 samples design=refill-main rate=4096 sampled_frees=5244206
+round=5 rate=65536 split design=refill-main size=32 alloc=62.77 free=75.19 samples_per_1k_ops=0.485
+round=5 rate=65536 split design=refill-main size=4096 alloc=2457.23 free=716.79 samples_per_1k_ops=60.680
+round=5 rate=65536 samples design=refill-main rate=65536 sampled_frees=501311
+round=5 rate=4194304 split design=refill-main size=32 alloc=55.07 free=74.55 samples_per_1k_ops=0.007
+round=5 rate=4194304 split design=refill-main size=4096 alloc=1407.28 free=652.60 samples_per_1k_ops=0.971
+round=5 rate=4194304 samples design=refill-main rate=4194304 sampled_frees=8019
+round=5 rate=0 split design=refill-main size=32 alloc=54.94 free=74.54 samples_per_1k_ops=0.000
+round=5 rate=0 split design=refill-main size=4096 alloc=1392.92 free=652.64 samples_per_1k_ops=0.000
+round=5 rate=0 samples design=refill-main rate=0 sampled_frees=0
+round=5 rate=4096 rss design=refill-main live=200000x64B peak_footprint_kib=28672
+round=5 rate=4096 samples design=refill-main rate=4096 sampled_frees=3030
+round=5 rate=524288 instr design=countdown-secondary size=32 alloc+free=158.38
+round=5 rate=524288 instr design=countdown-secondary size=4096 alloc+free=1105.23
+round=5 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=1003641
+round=5 rate=524288 split design=countdown-secondary size=32 alloc=132.97 free=44.51 samples_per_1k_ops=0.055
+round=5 rate=524288 split design=countdown-secondary size=4096 alloc=1501.08 free=664.66 samples_per_1k_ops=7.771
+round=5 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=64148
+round=5 rate=524288 latency design=countdown-secondary size=32 p50=416 p90=417 p99=500 p999=875 p9999=5750 max=563041
+round=5 rate=524288 latency design=countdown-secondary size=4096 p50=3542 p90=3875 p99=5334 p999=11375 p9999=27000 max=1578417
+round=5 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=1009273
+round=5 rate=524288 rss design=countdown-secondary live=200000x64B peak_footprint_kib=15792
+round=5 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=22
+round=5 rate=4096 split design=countdown-secondary size=32 alloc=182.56 free=76.32 samples_per_1k_ops=7.728
+round=5 rate=4096 split design=countdown-secondary size=4096 alloc=8814.98 free=12203.65 samples_per_1k_ops=632.180
+round=5 rate=4096 samples design=countdown-secondary rate=4096 sampled_frees=5244748
+round=5 rate=65536 split design=countdown-secondary size=32 alloc=133.47 free=44.69 samples_per_1k_ops=0.487
+round=5 rate=65536 split design=countdown-secondary size=4096 alloc=2026.31 free=1127.87 samples_per_1k_ops=60.614
+round=5 rate=65536 samples design=countdown-secondary rate=65536 sampled_frees=500796
+round=5 rate=4194304 split design=countdown-secondary size=32 alloc=132.97 free=44.50 samples_per_1k_ops=0.008
+round=5 rate=4194304 split design=countdown-secondary size=4096 alloc=1476.64 free=641.80 samples_per_1k_ops=0.980
+round=5 rate=4194304 samples design=countdown-secondary rate=4194304 sampled_frees=8097
+round=5 rate=0 split design=countdown-secondary size=32 alloc=133.05 free=44.55 samples_per_1k_ops=0.000
+round=5 rate=0 split design=countdown-secondary size=4096 alloc=1445.59 free=617.89 samples_per_1k_ops=0.000
+round=5 rate=0 samples design=countdown-secondary rate=0 sampled_frees=0
+round=5 rate=4096 rss design=countdown-secondary live=200000x64B peak_footprint_kib=65584
+round=5 rate=4096 samples design=countdown-secondary rate=4096 sampled_frees=3074
+round=6 rate=524288 instr design=compiled-off size=32 alloc+free=77.33
+round=6 rate=524288 instr design=compiled-off size=4096 alloc+free=1011.45
+round=6 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=6 rate=524288 split design=compiled-off size=32 alloc=52.91 free=43.48 samples_per_1k_ops=0.000
+round=6 rate=524288 split design=compiled-off size=4096 alloc=1354.41 free=611.99 samples_per_1k_ops=0.000
+round=6 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=6 rate=524288 latency design=compiled-off size=32 p50=250 p90=250 p99=541 p999=917 p9999=22833 max=1905792
+round=6 rate=524288 latency design=compiled-off size=4096 p50=3583 p90=4250 p99=8083 p999=78500 p9999=777208 max=52243625
+round=6 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=6 rate=524288 rss design=compiled-off live=200000x64B peak_footprint_kib=15360
+round=6 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=6 rate=524288 instr design=compiled-off-fp size=32 alloc+free=79.30
+round=6 rate=524288 instr design=compiled-off-fp size=4096 alloc+free=1021.10
+round=6 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=6 rate=524288 split design=compiled-off-fp size=32 alloc=53.96 free=44.51 samples_per_1k_ops=0.000
+round=6 rate=524288 split design=compiled-off-fp size=4096 alloc=1357.78 free=615.71 samples_per_1k_ops=0.000
+round=6 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=6 rate=524288 latency design=compiled-off-fp size=32 p50=250 p90=250 p99=333 p999=583 p9999=6417 max=36708
+round=6 rate=524288 latency design=compiled-off-fp size=4096 p50=3583 p90=4084 p99=5666 p999=21458 p9999=161208 max=11377666
+round=6 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=6 rate=524288 rss design=compiled-off-fp live=200000x64B peak_footprint_kib=15376
+round=6 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=6 rate=524288 instr design=countdown-main size=32 alloc+free=140.36
+round=6 rate=524288 instr design=countdown-main size=4096 alloc+free=1223.77
+round=6 rate=524288 samples design=countdown-main rate=524288 sampled_frees=1001282
+round=6 rate=524288 split design=countdown-main size=32 alloc=87.04 free=71.65 samples_per_1k_ops=0.061
+round=6 rate=524288 split design=countdown-main size=4096 alloc=1530.84 free=652.21 samples_per_1k_ops=7.792
+round=6 rate=524288 samples design=countdown-main rate=524288 sampled_frees=64371
+round=6 rate=524288 latency design=countdown-main size=32 p50=334 p90=375 p99=458 p999=500 p9999=8875 max=86042
+round=6 rate=524288 latency design=countdown-main size=4096 p50=3625 p90=6500 p99=10375 p999=18458 p9999=130958 max=360541
+round=6 rate=524288 samples design=countdown-main rate=524288 sampled_frees=1009099
+round=6 rate=524288 rss design=countdown-main live=200000x64B peak_footprint_kib=15920
+round=6 rate=524288 samples design=countdown-main rate=524288 sampled_frees=34
+round=6 rate=4096 split design=countdown-main size=32 alloc=116.14 free=76.44 samples_per_1k_ops=7.772
+round=6 rate=4096 split design=countdown-main size=4096 alloc=6480.74 free=6255.37 samples_per_1k_ops=631.753
+round=6 rate=4096 samples design=countdown-main rate=4096 sampled_frees=5241608
+round=6 rate=65536 split design=countdown-main size=32 alloc=93.27 free=72.21 samples_per_1k_ops=0.481
+round=6 rate=65536 split design=countdown-main size=4096 alloc=2400.92 free=713.43 samples_per_1k_ops=60.613
+round=6 rate=65536 samples design=countdown-main rate=65536 sampled_frees=500732
+round=6 rate=4194304 split design=countdown-main size=32 alloc=86.09 free=71.55 samples_per_1k_ops=0.008
+round=6 rate=4194304 split design=countdown-main size=4096 alloc=1408.89 free=649.25 samples_per_1k_ops=0.984
+round=6 rate=4194304 samples design=countdown-main rate=4194304 sampled_frees=8135
+round=6 rate=0 split design=countdown-main size=32 alloc=85.99 free=71.54 samples_per_1k_ops=0.000
+round=6 rate=0 split design=countdown-main size=4096 alloc=1395.75 free=649.01 samples_per_1k_ops=0.000
+round=6 rate=0 samples design=countdown-main rate=0 sampled_frees=0
+round=6 rate=4096 rss design=countdown-main live=200000x64B peak_footprint_kib=28928
+round=6 rate=4096 samples design=countdown-main rate=4096 sampled_frees=3093
+round=6 rate=524288 instr design=refill-main size=32 alloc+free=111.65
+round=6 rate=524288 instr design=refill-main size=4096 alloc+free=1229.59
+round=6 rate=524288 samples design=refill-main rate=524288 sampled_frees=1003527
+round=6 rate=524288 split design=refill-main size=32 alloc=56.05 free=74.64 samples_per_1k_ops=0.060
+round=6 rate=524288 split design=refill-main size=4096 alloc=1531.62 free=649.59 samples_per_1k_ops=7.769
+round=6 rate=524288 samples design=refill-main rate=524288 sampled_frees=64165
+round=6 rate=524288 latency design=refill-main size=32 p50=291 p90=292 p99=375 p999=583 p9999=8458 max=97334
+round=6 rate=524288 latency design=refill-main size=4096 p50=3709 p90=6792 p99=13250 p999=72542 p9999=254041 max=6947542
+round=6 rate=524288 samples design=refill-main rate=524288 sampled_frees=1008929
+round=6 rate=524288 rss design=refill-main live=200000x64B peak_footprint_kib=15856
+round=6 rate=524288 samples design=refill-main rate=524288 sampled_frees=28
+round=6 rate=4096 split design=refill-main size=32 alloc=90.86 free=79.50 samples_per_1k_ops=7.778
+round=6 rate=4096 split design=refill-main size=4096 alloc=6525.21 free=6128.47 samples_per_1k_ops=632.294
+round=6 rate=4096 samples design=refill-main rate=4096 sampled_frees=5246095
+round=6 rate=65536 split design=refill-main size=32 alloc=63.09 free=75.20 samples_per_1k_ops=0.490
+round=6 rate=65536 split design=refill-main size=4096 alloc=2482.47 free=725.69 samples_per_1k_ops=60.434
+round=6 rate=65536 samples design=refill-main rate=65536 sampled_frees=499345
+round=6 rate=4194304 split design=refill-main size=32 alloc=55.06 free=74.53 samples_per_1k_ops=0.008
+round=6 rate=4194304 split design=refill-main size=4096 alloc=1408.40 free=652.69 samples_per_1k_ops=0.973
+round=6 rate=4194304 samples design=refill-main rate=4194304 sampled_frees=8036
+round=6 rate=0 split design=refill-main size=32 alloc=54.93 free=74.54 samples_per_1k_ops=0.000
+round=6 rate=0 split design=refill-main size=4096 alloc=1392.97 free=652.55 samples_per_1k_ops=0.000
+round=6 rate=0 samples design=refill-main rate=0 sampled_frees=0
+round=6 rate=4096 rss design=refill-main live=200000x64B peak_footprint_kib=29344
+round=6 rate=4096 samples design=refill-main rate=4096 sampled_frees=2979
+round=6 rate=524288 instr design=countdown-secondary size=32 alloc+free=158.38
+round=6 rate=524288 instr design=countdown-secondary size=4096 alloc+free=1111.80
+round=6 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=1002399
+round=6 rate=524288 split design=countdown-secondary size=32 alloc=133.01 free=44.53 samples_per_1k_ops=0.057
+round=6 rate=524288 split design=countdown-secondary size=4096 alloc=1506.12 free=666.41 samples_per_1k_ops=7.801
+round=6 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=64404
+round=6 rate=524288 latency design=countdown-secondary size=32 p50=416 p90=417 p99=500 p999=583 p9999=1875 max=79667
+round=6 rate=524288 latency design=countdown-secondary size=4096 p50=3583 p90=4000 p99=5000 p999=8417 p9999=22125 max=429667
+round=6 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=1008696
+round=6 rate=524288 rss design=countdown-secondary live=200000x64B peak_footprint_kib=15712
+round=6 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=20
+round=6 rate=4096 split design=countdown-secondary size=32 alloc=182.66 free=76.84 samples_per_1k_ops=7.751
+round=6 rate=4096 split design=countdown-secondary size=4096 alloc=8954.99 free=12349.54 samples_per_1k_ops=632.142
+round=6 rate=4096 samples design=countdown-secondary rate=4096 sampled_frees=5244625
+round=6 rate=65536 split design=countdown-secondary size=32 alloc=133.39 free=44.67 samples_per_1k_ops=0.480
+round=6 rate=65536 split design=countdown-secondary size=4096 alloc=2026.54 free=1111.17 samples_per_1k_ops=60.558
+round=6 rate=65536 samples design=countdown-secondary rate=65536 sampled_frees=500272
+round=6 rate=4194304 split design=countdown-secondary size=32 alloc=133.13 free=44.62 samples_per_1k_ops=0.006
+round=6 rate=4194304 split design=countdown-secondary size=4096 alloc=1478.96 free=645.59 samples_per_1k_ops=0.978
+round=6 rate=4194304 samples design=countdown-secondary rate=4194304 sampled_frees=8066
+round=6 rate=0 split design=countdown-secondary size=32 alloc=133.08 free=44.54 samples_per_1k_ops=0.000
+round=6 rate=0 split design=countdown-secondary size=4096 alloc=1447.22 free=620.15 samples_per_1k_ops=0.000
+round=6 rate=0 samples design=countdown-secondary rate=0 sampled_frees=0
+round=6 rate=4096 rss design=countdown-secondary live=200000x64B peak_footprint_kib=64992
+round=6 rate=4096 samples design=countdown-secondary rate=4096 sampled_frees=3037
+round=6 rate=524288 instr design=refill-secondary size=32 alloc+free=82.78
+round=6 rate=524288 instr design=refill-secondary size=4096 alloc+free=1076.77
+round=6 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=1001531
+round=6 rate=524288 split design=refill-secondary size=32 alloc=55.20 free=47.53 samples_per_1k_ops=0.060
+round=6 rate=524288 split design=refill-secondary size=4096 alloc=1473.16 free=671.47 samples_per_1k_ops=7.776
+round=6 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=64224
+round=6 rate=524288 latency design=refill-secondary size=32 p50=250 p90=250 p99=333 p999=500 p9999=1292 max=24125
+round=6 rate=524288 latency design=refill-secondary size=4096 p50=3541 p90=4125 p99=5416 p999=8167 p9999=26667 max=1740208
+round=6 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=1009529
+round=6 rate=524288 rss design=refill-secondary live=200000x64B peak_footprint_kib=15728
+round=6 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=19
+round=6 rate=4096 split design=refill-secondary size=32 alloc=111.21 free=80.13 samples_per_1k_ops=7.805
+round=6 rate=4096 split design=refill-secondary size=4096 alloc=8816.51 free=12049.41 samples_per_1k_ops=632.101
+round=6 rate=4096 samples design=refill-secondary rate=4096 sampled_frees=5244728
+round=6 rate=65536 split design=refill-secondary size=32 alloc=56.15 free=47.69 samples_per_1k_ops=0.481
+round=6 rate=65536 split design=refill-secondary size=4096 alloc=1998.43 free=1120.10 samples_per_1k_ops=60.506
+round=6 rate=65536 samples design=refill-secondary rate=65536 sampled_frees=499856
+round=6 rate=4194304 split design=refill-secondary size=32 alloc=55.05 free=47.51 samples_per_1k_ops=0.008
+round=6 rate=4194304 split design=refill-secondary size=4096 alloc=1440.26 free=645.16 samples_per_1k_ops=0.980
+round=6 rate=4194304 samples design=refill-secondary rate=4194304 sampled_frees=8098
+round=6 rate=0 split design=refill-secondary size=32 alloc=55.02 free=47.49 samples_per_1k_ops=0.000
+round=6 rate=0 split design=refill-secondary size=4096 alloc=1401.83 free=618.66 samples_per_1k_ops=0.000
+round=6 rate=0 samples design=refill-secondary rate=0 sampled_frees=0
+round=6 rate=4096 rss design=refill-secondary live=200000x64B peak_footprint_kib=64960
+round=6 rate=4096 samples design=refill-secondary rate=4096 sampled_frees=3016
+round=7 rate=524288 instr design=compiled-off-fp size=32 alloc+free=79.29
+round=7 rate=524288 instr design=compiled-off-fp size=4096 alloc+free=1018.98
+round=7 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=7 rate=524288 split design=compiled-off-fp size=32 alloc=53.93 free=44.50 samples_per_1k_ops=0.000
+round=7 rate=524288 split design=compiled-off-fp size=4096 alloc=1355.10 free=615.24 samples_per_1k_ops=0.000
+round=7 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=7 rate=524288 latency design=compiled-off-fp size=32 p50=250 p90=250 p99=292 p999=375 p9999=8166 max=35042
+round=7 rate=524288 latency design=compiled-off-fp size=4096 p50=3416 p90=3542 p99=4417 p999=11834 p9999=23917 max=8855750
+round=7 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=7 rate=524288 rss design=compiled-off-fp live=200000x64B peak_footprint_kib=15376
+round=7 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=7 rate=524288 instr design=countdown-main size=32 alloc+free=140.35
+round=7 rate=524288 instr design=countdown-main size=4096 alloc+free=1223.98
+round=7 rate=524288 samples design=countdown-main rate=524288 sampled_frees=1002435
+round=7 rate=524288 split design=countdown-main size=32 alloc=86.96 free=71.63 samples_per_1k_ops=0.060
+round=7 rate=524288 split design=countdown-main size=4096 alloc=1526.20 free=652.01 samples_per_1k_ops=7.766
+round=7 rate=524288 samples design=countdown-main rate=524288 sampled_frees=64143
+round=7 rate=524288 latency design=countdown-main size=32 p50=333 p90=334 p99=417 p999=500 p9999=8417 max=85250
+round=7 rate=524288 latency design=countdown-main size=4096 p50=3583 p90=6208 p99=9666 p999=16375 p9999=113708 max=5825500
+round=7 rate=524288 samples design=countdown-main rate=524288 sampled_frees=1009374
+round=7 rate=524288 rss design=countdown-main live=200000x64B peak_footprint_kib=15824
+round=7 rate=524288 samples design=countdown-main rate=524288 sampled_frees=27
+round=7 rate=4096 split design=countdown-main size=32 alloc=116.28 free=76.44 samples_per_1k_ops=7.776
+round=7 rate=4096 split design=countdown-main size=4096 alloc=6270.64 free=5993.88 samples_per_1k_ops=632.204
+round=7 rate=4096 samples design=countdown-main rate=4096 sampled_frees=5245332
+round=7 rate=65536 split design=countdown-main size=32 alloc=93.40 free=72.21 samples_per_1k_ops=0.494
+round=7 rate=65536 split design=countdown-main size=4096 alloc=2389.56 free=712.44 samples_per_1k_ops=60.585
+round=7 rate=65536 samples design=countdown-main rate=65536 sampled_frees=500609
+round=7 rate=4194304 split design=countdown-main size=32 alloc=86.12 free=71.57 samples_per_1k_ops=0.009
+round=7 rate=4194304 split design=countdown-main size=4096 alloc=1411.61 free=649.21 samples_per_1k_ops=0.969
+round=7 rate=4194304 samples design=countdown-main rate=4194304 sampled_frees=8018
+round=7 rate=0 split design=countdown-main size=32 alloc=85.98 free=71.55 samples_per_1k_ops=0.000
+round=7 rate=0 split design=countdown-main size=4096 alloc=1397.96 free=648.87 samples_per_1k_ops=0.000
+round=7 rate=0 samples design=countdown-main rate=0 sampled_frees=0
+round=7 rate=4096 rss design=countdown-main live=200000x64B peak_footprint_kib=28928
+round=7 rate=4096 samples design=countdown-main rate=4096 sampled_frees=3085
+round=7 rate=524288 instr design=refill-main size=32 alloc+free=111.65
+round=7 rate=524288 instr design=refill-main size=4096 alloc+free=1229.01
+round=7 rate=524288 samples design=refill-main rate=524288 sampled_frees=1003912
+round=7 rate=524288 split design=refill-main size=32 alloc=56.19 free=74.72 samples_per_1k_ops=0.066
+round=7 rate=524288 split design=refill-main size=4096 alloc=1533.47 free=651.25 samples_per_1k_ops=7.777
+round=7 rate=524288 samples design=refill-main rate=524288 sampled_frees=64276
+round=7 rate=524288 latency design=refill-main size=32 p50=291 p90=292 p99=375 p999=542 p9999=8333 max=38709
+round=7 rate=524288 latency design=refill-main size=4096 p50=3542 p90=6291 p99=9667 p999=16334 p9999=129667 max=148667
+round=7 rate=524288 samples design=refill-main rate=524288 sampled_frees=1009074
+round=7 rate=524288 rss design=refill-main live=200000x64B peak_footprint_kib=15840
+round=7 rate=524288 samples design=refill-main rate=524288 sampled_frees=26
+round=7 rate=4096 split design=refill-main size=32 alloc=90.42 free=79.40 samples_per_1k_ops=7.821
+round=7 rate=4096 split design=refill-main size=4096 alloc=6578.76 free=6213.37 samples_per_1k_ops=632.187
+round=7 rate=4096 samples design=refill-main rate=4096 sampled_frees=5245567
+round=7 rate=65536 split design=refill-main size=32 alloc=63.09 free=75.36 samples_per_1k_ops=0.496
+round=7 rate=65536 split design=refill-main size=4096 alloc=2422.53 free=719.98 samples_per_1k_ops=60.735
+round=7 rate=65536 samples design=refill-main rate=65536 sampled_frees=501851
+round=7 rate=4194304 split design=refill-main size=32 alloc=55.07 free=74.55 samples_per_1k_ops=0.006
+round=7 rate=4194304 split design=refill-main size=4096 alloc=1406.95 free=652.52 samples_per_1k_ops=0.986
+round=7 rate=4194304 samples design=refill-main rate=4194304 sampled_frees=8131
+round=7 rate=0 split design=refill-main size=32 alloc=54.96 free=74.55 samples_per_1k_ops=0.000
+round=7 rate=0 split design=refill-main size=4096 alloc=1393.39 free=652.20 samples_per_1k_ops=0.000
+round=7 rate=0 samples design=refill-main rate=0 sampled_frees=0
+round=7 rate=4096 rss design=refill-main live=200000x64B peak_footprint_kib=29440
+round=7 rate=4096 samples design=refill-main rate=4096 sampled_frees=3068
+round=7 rate=524288 instr design=countdown-secondary size=32 alloc+free=158.36
+round=7 rate=524288 instr design=countdown-secondary size=4096 alloc+free=1106.92
+round=7 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=1003878
+round=7 rate=524288 split design=countdown-secondary size=32 alloc=133.04 free=44.53 samples_per_1k_ops=0.064
+round=7 rate=524288 split design=countdown-secondary size=4096 alloc=1506.62 free=667.00 samples_per_1k_ops=7.765
+round=7 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=64164
+round=7 rate=524288 latency design=countdown-secondary size=32 p50=416 p90=417 p99=500 p999=584 p9999=10334 max=43458
+round=7 rate=524288 latency design=countdown-secondary size=4096 p50=3500 p90=3708 p99=4750 p999=11917 p9999=23208 max=309375
+round=7 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=1008960
+round=7 rate=524288 rss design=countdown-secondary live=200000x64B peak_footprint_kib=15792
+round=7 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=25
+round=7 rate=4096 split design=countdown-secondary size=32 alloc=183.34 free=76.57 samples_per_1k_ops=7.742
+round=7 rate=4096 split design=countdown-secondary size=4096 alloc=8816.62 free=12415.75 samples_per_1k_ops=632.079
+round=7 rate=4096 samples design=countdown-secondary rate=4096 sampled_frees=5244028
+round=7 rate=65536 split design=countdown-secondary size=32 alloc=133.63 free=44.79 samples_per_1k_ops=0.497
+round=7 rate=65536 split design=countdown-secondary size=4096 alloc=2033.36 free=1134.22 samples_per_1k_ops=60.784
+round=7 rate=65536 samples design=countdown-secondary rate=65536 sampled_frees=502263
+round=7 rate=4194304 split design=countdown-secondary size=32 alloc=132.99 free=44.54 samples_per_1k_ops=0.006
+round=7 rate=4194304 split design=countdown-secondary size=4096 alloc=1479.74 free=642.65 samples_per_1k_ops=0.978
+round=7 rate=4194304 samples design=countdown-secondary rate=4194304 sampled_frees=8065
+round=7 rate=0 split design=countdown-secondary size=32 alloc=133.03 free=44.52 samples_per_1k_ops=0.000
+round=7 rate=0 split design=countdown-secondary size=4096 alloc=1446.36 free=619.09 samples_per_1k_ops=0.000
+round=7 rate=0 samples design=countdown-secondary rate=0 sampled_frees=0
+round=7 rate=4096 rss design=countdown-secondary live=200000x64B peak_footprint_kib=65920
+round=7 rate=4096 samples design=countdown-secondary rate=4096 sampled_frees=3096
+round=7 rate=524288 instr design=refill-secondary size=32 alloc+free=82.74
+round=7 rate=524288 instr design=refill-secondary size=4096 alloc+free=1076.04
+round=7 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=1004800
+round=7 rate=524288 split design=refill-secondary size=32 alloc=55.17 free=47.50 samples_per_1k_ops=0.060
+round=7 rate=524288 split design=refill-secondary size=4096 alloc=1475.13 free=647.83 samples_per_1k_ops=7.819
+round=7 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=64577
+round=7 rate=524288 latency design=refill-secondary size=32 p50=250 p90=250 p99=333 p999=541 p9999=8042 max=81833
+round=7 rate=524288 latency design=refill-secondary size=4096 p50=3458 p90=3667 p99=4583 p999=11792 p9999=20791 max=68792
+round=7 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=1009584
+round=7 rate=524288 rss design=refill-secondary live=200000x64B peak_footprint_kib=15872
+round=7 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=27
+round=7 rate=4096 split design=refill-secondary size=32 alloc=112.40 free=79.85 samples_per_1k_ops=7.822
+round=7 rate=4096 split design=refill-secondary size=4096 alloc=8692.02 free=11734.11 samples_per_1k_ops=632.003
+round=7 rate=4096 samples design=refill-secondary rate=4096 sampled_frees=5244061
+round=7 rate=65536 split design=refill-secondary size=32 alloc=56.16 free=47.69 samples_per_1k_ops=0.491
+round=7 rate=65536 split design=refill-secondary size=4096 alloc=1994.97 free=1140.22 samples_per_1k_ops=60.615
+round=7 rate=65536 samples design=refill-secondary rate=65536 sampled_frees=500833
+round=7 rate=4194304 split design=refill-secondary size=32 alloc=55.05 free=47.57 samples_per_1k_ops=0.007
+round=7 rate=4194304 split design=refill-secondary size=4096 alloc=1439.79 free=643.87 samples_per_1k_ops=0.967
+round=7 rate=4194304 samples design=refill-secondary rate=4194304 sampled_frees=7987
+round=7 rate=0 split design=refill-secondary size=32 alloc=55.03 free=47.51 samples_per_1k_ops=0.000
+round=7 rate=0 split design=refill-secondary size=4096 alloc=1406.76 free=619.76 samples_per_1k_ops=0.000
+round=7 rate=0 samples design=refill-secondary rate=0 sampled_frees=0
+round=7 rate=4096 rss design=refill-secondary live=200000x64B peak_footprint_kib=64816
+round=7 rate=4096 samples design=refill-secondary rate=4096 sampled_frees=3006
+round=7 rate=524288 instr design=compiled-off size=32 alloc+free=77.28
+round=7 rate=524288 instr design=compiled-off size=4096 alloc+free=1010.06
+round=7 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=7 rate=524288 split design=compiled-off size=32 alloc=52.91 free=43.48 samples_per_1k_ops=0.000
+round=7 rate=524288 split design=compiled-off size=4096 alloc=1353.56 free=610.46 samples_per_1k_ops=0.000
+round=7 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=7 rate=524288 latency design=compiled-off size=32 p50=250 p90=250 p99=292 p999=375 p9999=8417 max=68333
+round=7 rate=524288 latency design=compiled-off size=4096 p50=3375 p90=3500 p99=4333 p999=11916 p9999=20583 max=117709
+round=7 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=7 rate=524288 rss design=compiled-off live=200000x64B peak_footprint_kib=15360
+round=7 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=8 rate=524288 instr design=countdown-main size=32 alloc+free=140.35
+round=8 rate=524288 instr design=countdown-main size=4096 alloc+free=1224.28
+round=8 rate=524288 samples design=countdown-main rate=524288 sampled_frees=1003807
+round=8 rate=524288 split design=countdown-main size=32 alloc=87.08 free=71.64 samples_per_1k_ops=0.064
+round=8 rate=524288 split design=countdown-main size=4096 alloc=1536.25 free=653.89 samples_per_1k_ops=7.780
+round=8 rate=524288 samples design=countdown-main rate=524288 sampled_frees=64291
+round=8 rate=524288 latency design=countdown-main size=32 p50=333 p90=375 p99=458 p999=791 p9999=10250 max=73083
+round=8 rate=524288 latency design=countdown-main size=4096 p50=3875 p90=8083 p99=21958 p999=138916 p9999=434000 max=12217208
+round=8 rate=524288 samples design=countdown-main rate=524288 sampled_frees=1009550
+round=8 rate=524288 rss design=countdown-main live=200000x64B peak_footprint_kib=15760
+round=8 rate=524288 samples design=countdown-main rate=524288 sampled_frees=23
+round=8 rate=4096 split design=countdown-main size=32 alloc=116.87 free=76.51 samples_per_1k_ops=7.756
+round=8 rate=4096 split design=countdown-main size=4096 alloc=6490.65 free=6237.67 samples_per_1k_ops=632.025
+round=8 rate=4096 samples design=countdown-main rate=4096 sampled_frees=5243704
+round=8 rate=65536 split design=countdown-main size=32 alloc=93.50 free=72.26 samples_per_1k_ops=0.496
+round=8 rate=65536 split design=countdown-main size=4096 alloc=2457.57 free=721.67 samples_per_1k_ops=60.579
+round=8 rate=65536 samples design=countdown-main rate=65536 sampled_frees=500576
+round=8 rate=4194304 split design=countdown-main size=32 alloc=86.08 free=71.55 samples_per_1k_ops=0.007
+round=8 rate=4194304 split design=countdown-main size=4096 alloc=1408.50 free=649.21 samples_per_1k_ops=0.976
+round=8 rate=4194304 samples design=countdown-main rate=4194304 sampled_frees=8057
+round=8 rate=0 split design=countdown-main size=32 alloc=86.01 free=71.55 samples_per_1k_ops=0.000
+round=8 rate=0 split design=countdown-main size=4096 alloc=1397.06 free=649.04 samples_per_1k_ops=0.000
+round=8 rate=0 samples design=countdown-main rate=0 sampled_frees=0
+round=8 rate=4096 rss design=countdown-main live=200000x64B peak_footprint_kib=28704
+round=8 rate=4096 samples design=countdown-main rate=4096 sampled_frees=3067
+round=8 rate=524288 instr design=refill-main size=32 alloc+free=111.66
+round=8 rate=524288 instr design=refill-main size=4096 alloc+free=1226.88
+round=8 rate=524288 samples design=refill-main rate=524288 sampled_frees=1004643
+round=8 rate=524288 split design=refill-main size=32 alloc=56.17 free=74.64 samples_per_1k_ops=0.065
+round=8 rate=524288 split design=refill-main size=4096 alloc=1532.90 free=655.45 samples_per_1k_ops=7.739
+round=8 rate=524288 samples design=refill-main rate=524288 sampled_frees=63959
+round=8 rate=524288 latency design=refill-main size=32 p50=292 p90=292 p99=375 p999=583 p9999=8625 max=36125
+round=8 rate=524288 latency design=refill-main size=4096 p50=3583 p90=6417 p99=10167 p999=17792 p9999=127125 max=154417
+round=8 rate=524288 samples design=refill-main rate=524288 sampled_frees=1008729
+round=8 rate=524288 rss design=refill-main live=200000x64B peak_footprint_kib=15792
+round=8 rate=524288 samples design=refill-main rate=524288 sampled_frees=23
+round=8 rate=4096 split design=refill-main size=32 alloc=90.54 free=79.38 samples_per_1k_ops=7.789
+round=8 rate=4096 split design=refill-main size=4096 alloc=6334.26 free=5942.04 samples_per_1k_ops=632.116
+round=8 rate=4096 samples design=refill-main rate=4096 sampled_frees=5244721
+round=8 rate=65536 split design=refill-main size=32 alloc=63.47 free=75.35 samples_per_1k_ops=0.493
+round=8 rate=65536 split design=refill-main size=4096 alloc=2446.74 free=717.69 samples_per_1k_ops=60.551
+round=8 rate=65536 samples design=refill-main rate=65536 sampled_frees=500319
+round=8 rate=4194304 split design=refill-main size=32 alloc=55.23 free=74.67 samples_per_1k_ops=0.008
+round=8 rate=4194304 split design=refill-main size=4096 alloc=1415.19 free=655.29 samples_per_1k_ops=0.994
+round=8 rate=4194304 samples design=refill-main rate=4194304 sampled_frees=8209
+round=8 rate=0 split design=refill-main size=32 alloc=54.94 free=74.56 samples_per_1k_ops=0.000
+round=8 rate=0 split design=refill-main size=4096 alloc=1397.59 free=656.66 samples_per_1k_ops=0.000
+round=8 rate=0 samples design=refill-main rate=0 sampled_frees=0
+round=8 rate=4096 rss design=refill-main live=200000x64B peak_footprint_kib=29552
+round=8 rate=4096 samples design=refill-main rate=4096 sampled_frees=3090
+round=8 rate=524288 instr design=countdown-secondary size=32 alloc+free=158.55
+round=8 rate=524288 instr design=countdown-secondary size=4096 alloc+free=1108.78
+round=8 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=1004541
+round=8 rate=524288 split design=countdown-secondary size=32 alloc=133.06 free=44.55 samples_per_1k_ops=0.061
+round=8 rate=524288 split design=countdown-secondary size=4096 alloc=1513.06 free=669.54 samples_per_1k_ops=7.834
+round=8 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=64709
+round=8 rate=524288 latency design=countdown-secondary size=32 p50=416 p90=458 p99=541 p999=667 p9999=10667 max=51292
+round=8 rate=524288 latency design=countdown-secondary size=4096 p50=3500 p90=3709 p99=4708 p999=12125 p9999=23667 max=2780166
+round=8 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=1008629
+round=8 rate=524288 rss design=countdown-secondary live=200000x64B peak_footprint_kib=15808
+round=8 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=27
+round=8 rate=4096 split design=countdown-secondary size=32 alloc=183.71 free=76.78 samples_per_1k_ops=7.782
+round=8 rate=4096 split design=countdown-secondary size=4096 alloc=8544.17 free=11687.95 samples_per_1k_ops=632.081
+round=8 rate=4096 samples design=countdown-secondary rate=4096 sampled_frees=5244372
+round=8 rate=65536 split design=countdown-secondary size=32 alloc=133.44 free=44.70 samples_per_1k_ops=0.492
+round=8 rate=65536 split design=countdown-secondary size=4096 alloc=2017.22 free=1086.79 samples_per_1k_ops=60.647
+round=8 rate=65536 samples design=countdown-secondary rate=65536 sampled_frees=501095
+round=8 rate=4194304 split design=countdown-secondary size=32 alloc=132.96 free=44.52 samples_per_1k_ops=0.009
+round=8 rate=4194304 split design=countdown-secondary size=4096 alloc=1476.65 free=640.49 samples_per_1k_ops=0.990
+round=8 rate=4194304 samples design=countdown-secondary rate=4194304 sampled_frees=8182
+round=8 rate=0 split design=countdown-secondary size=32 alloc=133.01 free=44.51 samples_per_1k_ops=0.000
+round=8 rate=0 split design=countdown-secondary size=4096 alloc=1443.44 free=615.28 samples_per_1k_ops=0.000
+round=8 rate=0 samples design=countdown-secondary rate=0 sampled_frees=0
+round=8 rate=4096 rss design=countdown-secondary live=200000x64B peak_footprint_kib=65136
+round=8 rate=4096 samples design=countdown-secondary rate=4096 sampled_frees=3048
+round=8 rate=524288 instr design=refill-secondary size=32 alloc+free=82.75
+round=8 rate=524288 instr design=refill-secondary size=4096 alloc+free=1074.02
+round=8 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=1003679
+round=8 rate=524288 split design=refill-secondary size=32 alloc=55.18 free=47.52 samples_per_1k_ops=0.062
+round=8 rate=524288 split design=refill-secondary size=4096 alloc=1477.00 free=646.59 samples_per_1k_ops=7.806
+round=8 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=64482
+round=8 rate=524288 latency design=refill-secondary size=32 p50=250 p90=250 p99=333 p999=500 p9999=8250 max=28708
+round=8 rate=524288 latency design=refill-secondary size=4096 p50=3458 p90=3667 p99=4458 p999=12417 p9999=20875 max=1478250
+round=8 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=1009639
+round=8 rate=524288 rss design=refill-secondary live=200000x64B peak_footprint_kib=15696
+round=8 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=17
+round=8 rate=4096 split design=refill-secondary size=32 alloc=111.01 free=79.95 samples_per_1k_ops=7.766
+round=8 rate=4096 split design=refill-secondary size=4096 alloc=8485.16 free=11536.50 samples_per_1k_ops=632.097
+round=8 rate=4096 samples design=refill-secondary rate=4096 sampled_frees=5244385
+round=8 rate=65536 split design=refill-secondary size=32 alloc=56.21 free=47.69 samples_per_1k_ops=0.492
+round=8 rate=65536 split design=refill-secondary size=4096 alloc=1993.77 free=1090.43 samples_per_1k_ops=60.492
+round=8 rate=65536 samples design=refill-secondary rate=65536 sampled_frees=499830
+round=8 rate=4194304 split design=refill-secondary size=32 alloc=55.03 free=47.51 samples_per_1k_ops=0.007
+round=8 rate=4194304 split design=refill-secondary size=4096 alloc=1437.47 free=643.38 samples_per_1k_ops=0.981
+round=8 rate=4194304 samples design=refill-secondary rate=4194304 sampled_frees=8094
+round=8 rate=0 split design=refill-secondary size=32 alloc=55.03 free=47.51 samples_per_1k_ops=0.000
+round=8 rate=0 split design=refill-secondary size=4096 alloc=1404.96 free=618.50 samples_per_1k_ops=0.000
+round=8 rate=0 samples design=refill-secondary rate=0 sampled_frees=0
+round=8 rate=4096 rss design=refill-secondary live=200000x64B peak_footprint_kib=63296
+round=8 rate=4096 samples design=refill-secondary rate=4096 sampled_frees=2914
+round=8 rate=524288 instr design=compiled-off size=32 alloc+free=77.29
+round=8 rate=524288 instr design=compiled-off size=4096 alloc+free=1009.98
+round=8 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=8 rate=524288 split design=compiled-off size=32 alloc=52.94 free=43.49 samples_per_1k_ops=0.000
+round=8 rate=524288 split design=compiled-off size=4096 alloc=1349.93 free=610.30 samples_per_1k_ops=0.000
+round=8 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=8 rate=524288 latency design=compiled-off size=32 p50=250 p90=250 p99=292 p999=375 p9999=8083 max=38542
+round=8 rate=524288 latency design=compiled-off size=4096 p50=3458 p90=3750 p99=7958 p999=43542 p9999=231208 max=23867125
+round=8 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=8 rate=524288 rss design=compiled-off live=200000x64B peak_footprint_kib=15360
+round=8 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=8 rate=524288 instr design=compiled-off-fp size=32 alloc+free=79.30
+round=8 rate=524288 instr design=compiled-off-fp size=4096 alloc+free=1018.94
+round=8 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=8 rate=524288 split design=compiled-off-fp size=32 alloc=53.92 free=44.48 samples_per_1k_ops=0.000
+round=8 rate=524288 split design=compiled-off-fp size=4096 alloc=1356.02 free=615.44 samples_per_1k_ops=0.000
+round=8 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=8 rate=524288 latency design=compiled-off-fp size=32 p50=250 p90=250 p99=292 p999=375 p9999=8000 max=55250
+round=8 rate=524288 latency design=compiled-off-fp size=4096 p50=3416 p90=3542 p99=4416 p999=12500 p9999=20958 max=3574541
+round=8 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=8 rate=524288 rss design=compiled-off-fp live=200000x64B peak_footprint_kib=15360
+round=8 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=9 rate=524288 instr design=refill-main size=32 alloc+free=111.67
+round=9 rate=524288 instr design=refill-main size=4096 alloc+free=1226.53
+round=9 rate=524288 samples design=refill-main rate=524288 sampled_frees=1004162
+round=9 rate=524288 split design=refill-main size=32 alloc=56.07 free=74.62 samples_per_1k_ops=0.059
+round=9 rate=524288 split design=refill-main size=4096 alloc=1531.53 free=655.28 samples_per_1k_ops=7.790
+round=9 rate=524288 samples design=refill-main rate=524288 sampled_frees=64334
+round=9 rate=524288 latency design=refill-main size=32 p50=291 p90=292 p99=375 p999=583 p9999=8541 max=36792
+round=9 rate=524288 latency design=refill-main size=4096 p50=3583 p90=6458 p99=10375 p999=17916 p9999=132875 max=1150625
+round=9 rate=524288 samples design=refill-main rate=524288 sampled_frees=1008747
+round=9 rate=524288 rss design=refill-main live=200000x64B peak_footprint_kib=15664
+round=9 rate=524288 samples design=refill-main rate=524288 sampled_frees=15
+round=9 rate=4096 split design=refill-main size=32 alloc=90.45 free=79.37 samples_per_1k_ops=7.769
+round=9 rate=4096 split design=refill-main size=4096 alloc=6477.67 free=6138.45 samples_per_1k_ops=631.955
+round=9 rate=4096 samples design=refill-main rate=4096 sampled_frees=5243243
+round=9 rate=65536 split design=refill-main size=32 alloc=62.91 free=75.22 samples_per_1k_ops=0.494
+round=9 rate=65536 split design=refill-main size=4096 alloc=2446.70 free=719.86 samples_per_1k_ops=60.618
+round=9 rate=65536 samples design=refill-main rate=65536 sampled_frees=500885
+round=9 rate=4194304 split design=refill-main size=32 alloc=55.09 free=74.54 samples_per_1k_ops=0.008
+round=9 rate=4194304 split design=refill-main size=4096 alloc=1410.83 free=647.04 samples_per_1k_ops=0.978
+round=9 rate=4194304 samples design=refill-main rate=4194304 sampled_frees=8081
+round=9 rate=0 split design=refill-main size=32 alloc=54.93 free=74.53 samples_per_1k_ops=0.000
+round=9 rate=0 split design=refill-main size=4096 alloc=1392.99 free=653.35 samples_per_1k_ops=0.000
+round=9 rate=0 samples design=refill-main rate=0 sampled_frees=0
+round=9 rate=4096 rss design=refill-main live=200000x64B peak_footprint_kib=27936
+round=9 rate=4096 samples design=refill-main rate=4096 sampled_frees=2727
+round=9 rate=524288 instr design=countdown-secondary size=32 alloc+free=158.38
+round=9 rate=524288 instr design=countdown-secondary size=4096 alloc+free=1110.74
+round=9 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=1004284
+round=9 rate=524288 split design=countdown-secondary size=32 alloc=133.07 free=44.56 samples_per_1k_ops=0.060
+round=9 rate=524288 split design=countdown-secondary size=4096 alloc=1508.18 free=668.80 samples_per_1k_ops=7.779
+round=9 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=64249
+round=9 rate=524288 latency design=countdown-secondary size=32 p50=417 p90=459 p99=917 p999=2333 p9999=88542 max=1328791
+round=9 rate=524288 latency design=countdown-secondary size=4096 p50=3625 p90=4167 p99=7958 p999=43250 p9999=135417 max=6260125
+round=9 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=1008889
+round=9 rate=524288 rss design=countdown-secondary live=200000x64B peak_footprint_kib=15888
+round=9 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=31
+round=9 rate=4096 split design=countdown-secondary size=32 alloc=181.89 free=77.35 samples_per_1k_ops=7.774
+round=9 rate=4096 split design=countdown-secondary size=4096 alloc=8631.46 free=11905.95 samples_per_1k_ops=632.095
+round=9 rate=4096 samples design=countdown-secondary rate=4096 sampled_frees=5244427
+round=9 rate=65536 split design=countdown-secondary size=32 alloc=133.47 free=44.72 samples_per_1k_ops=0.498
+round=9 rate=65536 split design=countdown-secondary size=4096 alloc=2021.32 free=1121.89 samples_per_1k_ops=60.631
+round=9 rate=65536 samples design=countdown-secondary rate=65536 sampled_frees=501013
+round=9 rate=4194304 split design=countdown-secondary size=32 alloc=133.04 free=44.55 samples_per_1k_ops=0.007
+round=9 rate=4194304 split design=countdown-secondary size=4096 alloc=1479.53 free=644.64 samples_per_1k_ops=0.962
+round=9 rate=4194304 samples design=countdown-secondary rate=4194304 sampled_frees=7941
+round=9 rate=0 split design=countdown-secondary size=32 alloc=133.03 free=44.53 samples_per_1k_ops=0.000
+round=9 rate=0 split design=countdown-secondary size=4096 alloc=1446.20 free=620.01 samples_per_1k_ops=0.000
+round=9 rate=0 samples design=countdown-secondary rate=0 sampled_frees=0
+round=9 rate=4096 rss design=countdown-secondary live=200000x64B peak_footprint_kib=66160
+round=9 rate=4096 samples design=countdown-secondary rate=4096 sampled_frees=3110
+round=9 rate=524288 instr design=refill-secondary size=32 alloc+free=82.75
+round=9 rate=524288 instr design=refill-secondary size=4096 alloc+free=1076.60
+round=9 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=1004419
+round=9 rate=524288 split design=refill-secondary size=32 alloc=55.18 free=47.52 samples_per_1k_ops=0.062
+round=9 rate=524288 split design=refill-secondary size=4096 alloc=1474.68 free=672.98 samples_per_1k_ops=7.733
+round=9 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=63884
+round=9 rate=524288 latency design=refill-secondary size=32 p50=250 p90=250 p99=333 p999=542 p9999=5167 max=781833
+round=9 rate=524288 latency design=refill-secondary size=4096 p50=3542 p90=3833 p99=5292 p999=13458 p9999=39209 max=3786458
+round=9 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=1009114
+round=9 rate=524288 rss design=refill-secondary live=200000x64B peak_footprint_kib=15856
+round=9 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=28
+round=9 rate=4096 split design=refill-secondary size=32 alloc=109.55 free=80.28 samples_per_1k_ops=7.752
+round=9 rate=4096 split design=refill-secondary size=4096 alloc=9013.64 free=12251.33 samples_per_1k_ops=632.106
+round=9 rate=4096 samples design=refill-secondary rate=4096 sampled_frees=5244334
+round=9 rate=65536 split design=refill-secondary size=32 alloc=56.20 free=47.72 samples_per_1k_ops=0.486
+round=9 rate=65536 split design=refill-secondary size=4096 alloc=2009.77 free=1105.32 samples_per_1k_ops=60.366
+round=9 rate=65536 samples design=refill-secondary rate=65536 sampled_frees=498744
+round=9 rate=4194304 split design=refill-secondary size=32 alloc=55.04 free=47.51 samples_per_1k_ops=0.008
+round=9 rate=4194304 split design=refill-secondary size=4096 alloc=1439.70 free=623.63 samples_per_1k_ops=0.968
+round=9 rate=4194304 samples design=refill-secondary rate=4194304 sampled_frees=7992
+round=9 rate=0 split design=refill-secondary size=32 alloc=55.01 free=47.50 samples_per_1k_ops=0.000
+round=9 rate=0 split design=refill-secondary size=4096 alloc=1402.61 free=619.12 samples_per_1k_ops=0.000
+round=9 rate=0 samples design=refill-secondary rate=0 sampled_frees=0
+round=9 rate=4096 rss design=refill-secondary live=200000x64B peak_footprint_kib=65872
+round=9 rate=4096 samples design=refill-secondary rate=4096 sampled_frees=3070
+round=9 rate=524288 instr design=compiled-off size=32 alloc+free=77.28
+round=9 rate=524288 instr design=compiled-off size=4096 alloc+free=1012.22
+round=9 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=9 rate=524288 split design=compiled-off size=32 alloc=52.92 free=43.49 samples_per_1k_ops=0.000
+round=9 rate=524288 split design=compiled-off size=4096 alloc=1353.37 free=612.37 samples_per_1k_ops=0.000
+round=9 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=9 rate=524288 latency design=compiled-off size=32 p50=250 p90=250 p99=292 p999=375 p9999=2334 max=72792
+round=9 rate=524288 latency design=compiled-off size=4096 p50=3458 p90=3625 p99=5125 p999=11625 p9999=28792 max=172750
+round=9 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=9 rate=524288 rss design=compiled-off live=200000x64B peak_footprint_kib=15344
+round=9 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=9 rate=524288 instr design=compiled-off-fp size=32 alloc+free=79.28
+round=9 rate=524288 instr design=compiled-off-fp size=4096 alloc+free=1020.57
+round=9 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=9 rate=524288 split design=compiled-off-fp size=32 alloc=53.95 free=44.52 samples_per_1k_ops=0.000
+round=9 rate=524288 split design=compiled-off-fp size=4096 alloc=1358.47 free=616.95 samples_per_1k_ops=0.000
+round=9 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=9 rate=524288 latency design=compiled-off-fp size=32 p50=250 p90=250 p99=292 p999=375 p9999=2625 max=104625
+round=9 rate=524288 latency design=compiled-off-fp size=4096 p50=3458 p90=3625 p99=5167 p999=11667 p9999=28708 max=129042
+round=9 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=9 rate=524288 rss design=compiled-off-fp live=200000x64B peak_footprint_kib=15376
+round=9 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=9 rate=524288 instr design=countdown-main size=32 alloc+free=140.35
+round=9 rate=524288 instr design=countdown-main size=4096 alloc+free=1227.36
+round=9 rate=524288 samples design=countdown-main rate=524288 sampled_frees=1003608
+round=9 rate=524288 split design=countdown-main size=32 alloc=86.96 free=71.63 samples_per_1k_ops=0.059
+round=9 rate=524288 split design=countdown-main size=4096 alloc=1526.49 free=653.56 samples_per_1k_ops=7.718
+round=9 rate=524288 samples design=countdown-main rate=524288 sampled_frees=63742
+round=9 rate=524288 latency design=countdown-main size=32 p50=333 p90=375 p99=458 p999=792 p9999=6875 max=40333
+round=9 rate=524288 latency design=countdown-main size=4096 p50=3625 p90=6750 p99=10542 p999=19500 p9999=64833 max=6112875
+round=9 rate=524288 samples design=countdown-main rate=524288 sampled_frees=1008467
+round=9 rate=524288 rss design=countdown-main live=200000x64B peak_footprint_kib=15728
+round=9 rate=524288 samples design=countdown-main rate=524288 sampled_frees=22
+round=9 rate=4096 split design=countdown-main size=32 alloc=116.00 free=76.42 samples_per_1k_ops=7.762
+round=9 rate=4096 split design=countdown-main size=4096 alloc=6233.12 free=5972.60 samples_per_1k_ops=632.192
+round=9 rate=4096 samples design=countdown-main rate=4096 sampled_frees=5245127
+round=9 rate=65536 split design=countdown-main size=32 alloc=93.35 free=72.22 samples_per_1k_ops=0.493
+round=9 rate=65536 split design=countdown-main size=4096 alloc=2443.79 free=718.57 samples_per_1k_ops=60.554
+round=9 rate=65536 samples design=countdown-main rate=65536 sampled_frees=500343
+round=9 rate=4194304 split design=countdown-main size=32 alloc=86.12 free=71.57 samples_per_1k_ops=0.009
+round=9 rate=4194304 split design=countdown-main size=4096 alloc=1410.53 free=650.29 samples_per_1k_ops=0.996
+round=9 rate=4194304 samples design=countdown-main rate=4194304 sampled_frees=8232
+round=9 rate=0 split design=countdown-main size=32 alloc=85.97 free=71.52 samples_per_1k_ops=0.000
+round=9 rate=0 split design=countdown-main size=4096 alloc=1400.72 free=651.16 samples_per_1k_ops=0.000
+round=9 rate=0 samples design=countdown-main rate=0 sampled_frees=0
+round=9 rate=4096 rss design=countdown-main live=200000x64B peak_footprint_kib=28848
+round=9 rate=4096 samples design=countdown-main rate=4096 sampled_frees=3085
+round=10 rate=524288 instr design=countdown-secondary size=32 alloc+free=158.46
+round=10 rate=524288 instr design=countdown-secondary size=4096 alloc+free=1110.16
+round=10 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=1002686
+round=10 rate=524288 split design=countdown-secondary size=32 alloc=133.04 free=44.55 samples_per_1k_ops=0.059
+round=10 rate=524288 split design=countdown-secondary size=4096 alloc=1508.20 free=670.38 samples_per_1k_ops=7.837
+round=10 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=64718
+round=10 rate=524288 latency design=countdown-secondary size=32 p50=417 p90=500 p99=917 p999=2000 p9999=66167 max=1425959
+round=10 rate=524288 latency design=countdown-secondary size=4096 p50=3625 p90=4000 p99=5917 p999=17958 p9999=80250 max=2753250
+round=10 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=1009714
+round=10 rate=524288 rss design=countdown-secondary live=200000x64B peak_footprint_kib=15856
+round=10 rate=524288 samples design=countdown-secondary rate=524288 sampled_frees=29
+round=10 rate=4096 split design=countdown-secondary size=32 alloc=181.83 free=77.78 samples_per_1k_ops=7.814
+round=10 rate=4096 split design=countdown-secondary size=4096 alloc=8618.92 free=11913.62 samples_per_1k_ops=632.055
+round=10 rate=4096 samples design=countdown-secondary rate=4096 sampled_frees=5244429
+round=10 rate=65536 split design=countdown-secondary size=32 alloc=133.42 free=44.71 samples_per_1k_ops=0.488
+round=10 rate=65536 split design=countdown-secondary size=4096 alloc=2012.48 free=1090.63 samples_per_1k_ops=60.585
+round=10 rate=65536 samples design=countdown-secondary rate=65536 sampled_frees=500559
+round=10 rate=4194304 split design=countdown-secondary size=32 alloc=132.98 free=44.51 samples_per_1k_ops=0.007
+round=10 rate=4194304 split design=countdown-secondary size=4096 alloc=1477.25 free=642.10 samples_per_1k_ops=0.980
+round=10 rate=4194304 samples design=countdown-secondary rate=4194304 sampled_frees=8095
+round=10 rate=0 split design=countdown-secondary size=32 alloc=133.02 free=44.51 samples_per_1k_ops=0.000
+round=10 rate=0 split design=countdown-secondary size=4096 alloc=1444.65 free=616.36 samples_per_1k_ops=0.000
+round=10 rate=0 samples design=countdown-secondary rate=0 sampled_frees=0
+round=10 rate=4096 rss design=countdown-secondary live=200000x64B peak_footprint_kib=65936
+round=10 rate=4096 samples design=countdown-secondary rate=4096 sampled_frees=3096
+round=10 rate=524288 instr design=refill-secondary size=32 alloc+free=82.74
+round=10 rate=524288 instr design=refill-secondary size=4096 alloc+free=1077.26
+round=10 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=1003528
+round=10 rate=524288 split design=refill-secondary size=32 alloc=55.14 free=47.53 samples_per_1k_ops=0.059
+round=10 rate=524288 split design=refill-secondary size=4096 alloc=1471.97 free=668.76 samples_per_1k_ops=7.781
+round=10 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=64254
+round=10 rate=524288 latency design=refill-secondary size=32 p50=250 p90=250 p99=333 p999=584 p9999=13167 max=74625
+round=10 rate=524288 latency design=refill-secondary size=4096 p50=3542 p90=3834 p99=5417 p999=12625 p9999=30375 max=265250
+round=10 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=1011065
+round=10 rate=524288 rss design=refill-secondary live=200000x64B peak_footprint_kib=15904
+round=10 rate=524288 samples design=refill-secondary rate=524288 sampled_frees=30
+round=10 rate=4096 split design=refill-secondary size=32 alloc=110.46 free=79.97 samples_per_1k_ops=7.738
+round=10 rate=4096 split design=refill-secondary size=4096 alloc=8772.17 free=12422.21 samples_per_1k_ops=632.178
+round=10 rate=4096 samples design=refill-secondary rate=4096 sampled_frees=5244814
+round=10 rate=65536 split design=refill-secondary size=32 alloc=56.20 free=47.70 samples_per_1k_ops=0.483
+round=10 rate=65536 split design=refill-secondary size=4096 alloc=2009.06 free=1133.86 samples_per_1k_ops=60.672
+round=10 rate=65536 samples design=refill-secondary rate=65536 sampled_frees=501228
+round=10 rate=4194304 split design=refill-secondary size=32 alloc=55.03 free=47.50 samples_per_1k_ops=0.007
+round=10 rate=4194304 split design=refill-secondary size=4096 alloc=1435.10 free=644.10 samples_per_1k_ops=0.973
+round=10 rate=4194304 samples design=refill-secondary rate=4194304 sampled_frees=8032
+round=10 rate=0 split design=refill-secondary size=32 alloc=55.01 free=47.50 samples_per_1k_ops=0.000
+round=10 rate=0 split design=refill-secondary size=4096 alloc=1406.51 free=620.67 samples_per_1k_ops=0.000
+round=10 rate=0 samples design=refill-secondary rate=0 sampled_frees=0
+round=10 rate=4096 rss design=refill-secondary live=200000x64B peak_footprint_kib=64896
+round=10 rate=4096 samples design=refill-secondary rate=4096 sampled_frees=3013
+round=10 rate=524288 instr design=compiled-off size=32 alloc+free=77.27
+round=10 rate=524288 instr design=compiled-off size=4096 alloc+free=1012.76
+round=10 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=10 rate=524288 split design=compiled-off size=32 alloc=52.91 free=43.50 samples_per_1k_ops=0.000
+round=10 rate=524288 split design=compiled-off size=4096 alloc=1351.83 free=610.95 samples_per_1k_ops=0.000
+round=10 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=10 rate=524288 latency design=compiled-off size=32 p50=250 p90=250 p99=542 p999=667 p9999=50375 max=20283209
+round=10 rate=524288 latency design=compiled-off size=4096 p50=3541 p90=3875 p99=8042 p999=55250 p9999=215333 max=6915709
+round=10 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=10 rate=524288 rss design=compiled-off live=200000x64B peak_footprint_kib=15360
+round=10 rate=524288 samples design=compiled-off rate=524288 sampled_frees=0
+round=10 rate=524288 instr design=compiled-off-fp size=32 alloc+free=79.34
+round=10 rate=524288 instr design=compiled-off-fp size=4096 alloc+free=1023.37
+round=10 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=10 rate=524288 split design=compiled-off-fp size=32 alloc=54.13 free=44.68 samples_per_1k_ops=0.000
+round=10 rate=524288 split design=compiled-off-fp size=4096 alloc=1360.18 free=618.27 samples_per_1k_ops=0.000
+round=10 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=10 rate=524288 latency design=compiled-off-fp size=32 p50=250 p90=250 p99=542 p999=959 p9999=50625 max=541792
+round=10 rate=524288 latency design=compiled-off-fp size=4096 p50=3542 p90=4125 p99=7958 p999=45709 p9999=207833 max=13423500
+round=10 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=10 rate=524288 rss design=compiled-off-fp live=200000x64B peak_footprint_kib=15376
+round=10 rate=524288 samples design=compiled-off-fp rate=524288 sampled_frees=0
+round=10 rate=524288 instr design=countdown-main size=32 alloc+free=140.35
+round=10 rate=524288 instr design=countdown-main size=4096 alloc+free=1228.64
+round=10 rate=524288 samples design=countdown-main rate=524288 sampled_frees=1004579
+round=10 rate=524288 split design=countdown-main size=32 alloc=87.01 free=71.62 samples_per_1k_ops=0.061
+round=10 rate=524288 split design=countdown-main size=4096 alloc=1532.18 free=653.11 samples_per_1k_ops=7.766
+round=10 rate=524288 samples design=countdown-main rate=524288 sampled_frees=64150
+round=10 rate=524288 latency design=countdown-main size=32 p50=333 p90=375 p99=417 p999=584 p9999=8625 max=30333
+round=10 rate=524288 latency design=countdown-main size=4096 p50=3625 p90=6584 p99=10500 p999=24750 p9999=124208 max=4340833
+round=10 rate=524288 samples design=countdown-main rate=524288 sampled_frees=1010230
+round=10 rate=524288 rss design=countdown-main live=200000x64B peak_footprint_kib=15776
+round=10 rate=524288 samples design=countdown-main rate=524288 sampled_frees=26
+round=10 rate=4096 split design=countdown-main size=32 alloc=116.25 free=76.45 samples_per_1k_ops=7.816
+round=10 rate=4096 split design=countdown-main size=4096 alloc=6065.08 free=5759.20 samples_per_1k_ops=631.850
+round=10 rate=4096 samples design=countdown-main rate=4096 sampled_frees=5242764
+round=10 rate=65536 split design=countdown-main size=32 alloc=93.30 free=72.22 samples_per_1k_ops=0.491
+round=10 rate=65536 split design=countdown-main size=4096 alloc=2386.77 free=712.26 samples_per_1k_ops=60.542
+round=10 rate=65536 samples design=countdown-main rate=65536 sampled_frees=500235
+round=10 rate=4194304 split design=countdown-main size=32 alloc=86.10 free=71.54 samples_per_1k_ops=0.010
+round=10 rate=4194304 split design=countdown-main size=4096 alloc=1409.39 free=649.39 samples_per_1k_ops=0.980
+round=10 rate=4194304 samples design=countdown-main rate=4194304 sampled_frees=8111
+round=10 rate=0 split design=countdown-main size=32 alloc=85.98 free=71.54 samples_per_1k_ops=0.000
+round=10 rate=0 split design=countdown-main size=4096 alloc=1398.63 free=649.36 samples_per_1k_ops=0.000
+round=10 rate=0 samples design=countdown-main rate=0 sampled_frees=0
+round=10 rate=4096 rss design=countdown-main live=200000x64B peak_footprint_kib=28816
+round=10 rate=4096 samples design=countdown-main rate=4096 sampled_frees=3043
+round=10 rate=524288 instr design=refill-main size=32 alloc+free=111.64
+round=10 rate=524288 instr design=refill-main size=4096 alloc+free=1227.50
+round=10 rate=524288 samples design=refill-main rate=524288 sampled_frees=1003320
+round=10 rate=524288 split design=refill-main size=32 alloc=56.03 free=74.63 samples_per_1k_ops=0.057
+round=10 rate=524288 split design=refill-main size=4096 alloc=1531.77 free=655.24 samples_per_1k_ops=7.778
+round=10 rate=524288 samples design=refill-main rate=524288 sampled_frees=64220
+round=10 rate=524288 latency design=refill-main size=32 p50=250 p90=292 p99=375 p999=541 p9999=7917 max=66625
+round=10 rate=524288 latency design=refill-main size=4096 p50=3584 p90=6417 p99=10125 p999=17584 p9999=132792 max=328583
+round=10 rate=524288 samples design=refill-main rate=524288 sampled_frees=1010277
+round=10 rate=524288 rss design=refill-main live=200000x64B peak_footprint_kib=15840
+round=10 rate=524288 samples design=refill-main rate=524288 sampled_frees=26
+round=10 rate=4096 split design=refill-main size=32 alloc=90.12 free=79.37 samples_per_1k_ops=7.777
+round=10 rate=4096 split design=refill-main size=4096 alloc=6503.81 free=6167.85 samples_per_1k_ops=632.223
+round=10 rate=4096 samples design=refill-main rate=4096 sampled_frees=5245505
+round=10 rate=65536 split design=refill-main size=32 alloc=62.88 free=75.20 samples_per_1k_ops=0.490
+round=10 rate=65536 split design=refill-main size=4096 alloc=2448.79 free=720.92 samples_per_1k_ops=60.548
+round=10 rate=65536 samples design=refill-main rate=65536 sampled_frees=500275
+round=10 rate=4194304 split design=refill-main size=32 alloc=55.08 free=74.55 samples_per_1k_ops=0.007
+round=10 rate=4194304 split design=refill-main size=4096 alloc=1407.24 free=652.60 samples_per_1k_ops=0.986
+round=10 rate=4194304 samples design=refill-main rate=4194304 sampled_frees=8137
+round=10 rate=0 split design=refill-main size=32 alloc=54.95 free=74.55 samples_per_1k_ops=0.000
+round=10 rate=0 split design=refill-main size=4096 alloc=1390.71 free=652.14 samples_per_1k_ops=0.000
+round=10 rate=0 samples design=refill-main rate=0 sampled_frees=0
+round=10 rate=4096 rss design=refill-main live=200000x64B peak_footprint_kib=28912
+round=10 rate=4096 samples design=refill-main rate=4096 sampled_frees=2896
