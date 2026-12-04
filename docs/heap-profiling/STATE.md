@@ -15,9 +15,9 @@ Last updated: 2026-12-04
     6. `e919034` `build: add CMake, Bazel, PGO, CI workflows, and profiling docs`
   - Pre-squash `HEAD` (`c52fdc8`) had an identical code tree (`bf6aa13`) and is preserved locally at `backup/hp-v2-fix-pre-squash-20261204`.
   - `origin/heap-profiling` (`5a03bce`) is untouched.
-- **Incremental upstream PR branches (local, off `upstream/main` `7cf6017`):**
-  - **PR 1 (`pr1-secondary-chain`, `524cafb`):** 11 files, +439/-10 lines. Validated: `Debug` 92/92 + `Release` 92/92 `ctest`, `clang-format 15.0.7` clean.
-  - **PR 2 (`pr2-freelist-stackwalker`, `670ab11`):** 6 files, +701/-2 lines. Validated: `Debug` 92/92 + `Release` 92/92 `ctest`, `clang-format 15.0.7` clean.
+- **Incremental upstream PR branches (off `upstream/main` `7cf6017`, pushed to `origin`):**
+  - **PR 1 (`pr1-secondary-chain`, `524cafb`):** https://github.com/microsoft/snmalloc/pull/911 (Draft, open, mergeable) — 11 files, +439/-10 lines. Validated: `Debug` 92/92 + `Release` 92/92 `ctest`, `clang-format 15.0.7` clean.
+  - **PR 2 (`pr2-freelist-stackwalker`, `670ab11`):** https://github.com/microsoft/snmalloc/pull/912 (Draft, open, mergeable) — 6 files, +701/-2 lines. Validated: `Debug` 92/92 + `Release` 92/92 `ctest`, `clang-format 15.0.7` clean.
   - **PRs 3–8 & independent tracks:** planned in [`DELIVERY-PLAN.md`](DELIVERY-PLAN.md), ready to cut next.
 
 ## Design decision
@@ -48,7 +48,10 @@ Benchmarks (10 rounds, Apple M4 Pro, single thread, 32 B objects, 512 KiB sampli
 ## GitHub #853 status
 
 - Comment [`7400003914`](https://github.com/microsoft/snmalloc/issues/853#issuecomment-7400003914) on `microsoft/snmalloc#853` has the updated `4a19477` numbers.
-- No upstream PR is open yet; waiting on maintainer feedback on #853 before opening Track A PRs upstream (PR 1 and PR 2 are already cut and validated locally).
+- Upstream Draft PRs opened (independent, based on `microsoft/snmalloc:main`):
+  - **PR 1:** https://github.com/microsoft/snmalloc/pull/911 (`jayakasadev:pr1-secondary-chain`, `524cafb`)
+  - **PR 2:** https://github.com/microsoft/snmalloc/pull/912 (`jayakasadev:pr2-freelist-stackwalker`, `670ab11`)
+- Waiting on maintainer feedback / CI on #853, #911, and #912; next up is cutting PR 3 (`pr3-profile-core`), PR 4 (`pr4-profile-secondary-store`), and PR 5 (`pr5-profile-allocator-hooks`).
 
 ## Known open items / validation gaps
 
