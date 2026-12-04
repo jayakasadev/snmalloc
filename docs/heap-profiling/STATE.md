@@ -16,8 +16,8 @@ Last updated: 2026-12-04
   - Pre-squash `HEAD` (`c52fdc8`) had an identical code tree (`bf6aa13`) and is preserved locally at `backup/hp-v2-fix-pre-squash-20261204`.
   - `origin/heap-profiling` (`5a03bce`) is untouched.
 - **Incremental upstream PR branches (off `upstream/main` `7cf6017`, pushed to `origin`):**
-  - **PR 1 (`pr1-secondary-chain`, `524cafb`):** https://github.com/microsoft/snmalloc/pull/911 (Draft, open, mergeable) — 11 files, +439/-10 lines. Validated: `Debug` 92/92 + `Release` 92/92 `ctest`, `clang-format 15.0.7` clean.
-  - **PR 2 (`pr2-freelist-stackwalker`, `670ab11`):** https://github.com/microsoft/snmalloc/pull/912 (Draft, open, mergeable) — 6 files, +701/-2 lines. Validated: `Debug` 92/92 + `Release` 92/92 `ctest`, `clang-format 15.0.7` clean.
+  - **PR 1 (`pr1-secondary-chain`, `7278470`):** https://github.com/microsoft/snmalloc/pull/911 (Draft, open, mergeable) — 11 files, +483/-10 lines (2 commits: `524cafb` + `7278470` guarding `is_backend_owned()` before `is_owned()` in `detail::secondary_object()` / `secondary_owns()`). Validated locally: `Debug` 92/92 + `Release` 92/92 `ctest`, `clang-format 15.0.7` clean; upstream CI: `GWP-ASan` Debug (x86_64 + arm64) & `Format check` passed (193 pass, 20 pending, 0 fail at handoff).
+  - **PR 2 (`pr2-freelist-stackwalker`, `670ab11`):** https://github.com/microsoft/snmalloc/pull/912 (Draft, open, mergeable) — 6 files, +701/-2 lines. Validated locally (`Debug` 92/92 + `Release` 92/92 `ctest`, `clang-format 15.0.7` clean) and **all upstream CI checks green**.
   - **PRs 3–8 & independent tracks:** planned in [`DELIVERY-PLAN.md`](DELIVERY-PLAN.md), ready to cut next.
 
 ## Design decision
@@ -49,9 +49,9 @@ Benchmarks (10 rounds, Apple M4 Pro, single thread, 32 B objects, 512 KiB sampli
 
 - Comment [`7400003914`](https://github.com/microsoft/snmalloc/issues/853#issuecomment-7400003914) on `microsoft/snmalloc#853` has the updated `4a19477` numbers.
 - Upstream Draft PRs opened (independent, based on `microsoft/snmalloc:main`):
-  - **PR 1:** https://github.com/microsoft/snmalloc/pull/911 (`jayakasadev:pr1-secondary-chain`, `524cafb`)
+  - **PR 1:** https://github.com/microsoft/snmalloc/pull/911 (`jayakasadev:pr1-secondary-chain`, `7278470`)
   - **PR 2:** https://github.com/microsoft/snmalloc/pull/912 (`jayakasadev:pr2-freelist-stackwalker`, `670ab11`)
-- Waiting on maintainer feedback / CI on #853, #911, and #912; next up is cutting PR 3 (`pr3-profile-core`), PR 4 (`pr4-profile-secondary-store`), and PR 5 (`pr5-profile-allocator-hooks`).
+- PR #912 CI is 100% green; PR #911 GWP-ASan Debug CI fix (`7278470`) is pushed and passing GWP-ASan Debug (193 pass, 20 pending, 0 fail at handoff). Next up: confirm PR #911 CI finishes green, decide whether to mark #911/#912 Ready for review, then cut PR 3 (`pr3-profile-core`), PR 4 (`pr4-profile-secondary-store`), and PR 5 (`pr5-profile-allocator-hooks`).
 
 ## Known open items / validation gaps
 
