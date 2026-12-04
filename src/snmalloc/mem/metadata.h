@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../ds/ds.h"
+#include "../profile/hooks.h"
 #include "freelist.h"
 #include "snmalloc/stl/new.h"
 
@@ -416,7 +417,9 @@ namespace snmalloc
     /**
      *  Data-structure for building the free list for this slab.
      */
-    SNMALLOC_NO_UNIQUE_ADDRESS freelist::Builder<mitigations(random_preserve)>
+    SNMALLOC_NO_UNIQUE_ADDRESS freelist::Builder<
+      mitigations(random_preserve),
+      mitigations(random_preserve) || profile::refill_sampling>
       free_queue;
 
     /**
@@ -664,6 +667,52 @@ namespace snmalloc
       return {p, !sleeping};
     }
 
+    /**
+     * Prefix-limited refill used by experimental refill sampling; otherwise
+     * the same as the overload above, and `transferred` is not set.
+     *
+     * `max_transfer` includes the object returned immediately and the objects
+     * left on `fast_free_list`. `transferred` is therefore the exact debit to
+     * the sampler. Surplus remains signed and reachable in `free_queue`.
+     */
+    template<typename Domesticator>
+    static SNMALLOC_FAST_PATH stl::Pair<freelist::HeadPtr, bool>
+    alloc_free_list(
+      Domesticator domesticate,
+      FrontendSlabMetadata* meta,
+      freelist::Iter<>& fast_free_list,
+      LocalEntropy& entropy,
+      smallsizeclass_t sizeclass,
+      uint16_t max_transfer,
+      uint16_t& transferred)
+    {
+      if constexpr (!profile::refill_sampling)
+      {
+        UNUSED(max_transfer, transferred);
+        return alloc_free_list(
+          domesticate, meta, fast_free_list, entropy, sizeclass);
+      }
+      else
+      {
+        auto& key = freelist::Object::key_root;
+        stl::remove_reference_t<decltype(fast_free_list)> tmp_fl;
+        const uint16_t before = meta->free_queue.count();
+        auto remaining = meta->free_queue.close_prefix(
+          tmp_fl, key, meta->as_key_tweak(), max_transfer, domesticate);
+        transferred = before - remaining;
+        auto p = tmp_fl.take(key, domesticate);
+        fast_free_list = tmp_fl;
+
+        if constexpr (mitigations(random_preserve))
+          entropy.refresh_bits();
+        else
+          UNUSED(entropy);
+
+        auto sleeping = meta->set_sleeping(sizeclass, remaining);
+        return {p, !sleeping};
+      }
+    }
+
     // Returns a pointer to somewhere in the slab. May not be the
     // start of the slab.
     [[nodiscard]] address_t get_slab_interior(const FreeListKey& key) const
@@ -685,6 +734,39 @@ namespace snmalloc
     typename ClientMeta::DataRef get_meta_for_object(size_t index)
     {
       return ClientMeta::get(&client_meta_, index);
+    }
+
+  private:
+    template<typename CM, typename = void>
+    struct has_release : stl::false_type
+    {};
+
+    template<typename CM>
+    struct has_release<
+      CM,
+      stl::void_t<decltype(CM::release(
+        static_cast<typename CM::StorageType*>(nullptr), size_t{}))>>
+    : stl::true_type
+    {};
+
+  public:
+    /**
+     * Lets the client meta-data provider reclaim anything it attached to this
+     * slab before the slab is handed back to the backend.
+     */
+    void release_client_meta(sizeclass_t sizeclass)
+    {
+      if constexpr (has_release<ClientMeta>::value)
+      {
+        const size_t count = sizeclass.is_small() ?
+          sizeclass_to_slab_object_count(sizeclass.as_small()) :
+          1;
+        ClientMeta::release(&client_meta_, count);
+      }
+      else
+      {
+        UNUSED(sizeclass);
+      }
     }
 
     static size_t get_client_storage_count(smallsizeclass_t sizeclass)

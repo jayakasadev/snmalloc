@@ -2,6 +2,8 @@
 
 #include "../ds/ds.h"
 #include "../ds/pool.h"
+#include "../profile/hooks.h"
+#include "alloc_stats.h"
 #include "check_init.h"
 #include "freelist.h"
 #include "metadata.h"
@@ -180,6 +182,15 @@ namespace snmalloc
      */
     Ticker<typename Config::Pal> ticker;
 
+  public:
+    // Per-thread allocator telemetry.  When no stats tier is enabled this is
+    // an empty type occupying no storage (SNMALLOC_NO_UNIQUE_ADDRESS) and its
+    // hooks inline to nothing.  All counter mutation goes through its `on_*`
+    // methods (see mem/alloc_stats.h); the allocator never touches the counter
+    // fields directly.  Read cross-thread via `snmalloc_get_full_stats`.
+    SNMALLOC_NO_UNIQUE_ADDRESS AllocStats alloc_stats{};
+
+  private:
     /**
      * The message queue needs to be accessible from other threads
      *
@@ -420,6 +431,7 @@ namespace snmalloc
     SNMALLOC_SLOW_PATH decltype(auto)
     handle_message_queue_slow(Action action, Args... args) noexcept(noexc)
     {
+      alloc_stats.on_message_queue_drain();
       bool need_post = false;
       size_t bytes_freed = 0;
       auto local_state = backend_state_ptr();
@@ -429,6 +441,7 @@ namespace snmalloc
                            };
       auto cb = [this, domesticate, &need_post, &bytes_freed](
                   capptr::Alloc<RemoteMessage> msg) SNMALLOC_FAST_PATH_LAMBDA {
+        alloc_stats.on_message_received();
         auto& entry =
           Config::Backend::get_metaentry(snmalloc::address_cast(msg));
         handle_dealloc_remote(entry, msg, need_post, domesticate, bytes_freed);
@@ -637,6 +650,24 @@ namespace snmalloc
       smallsizeclass_t sizeclass,
       size_t size) noexcept(noexcept(Conts::failure(0)))
     {
+      if constexpr (
+        profile::samples_in_secondary_v<Config> && !profile::refill_sampling)
+      {
+        using SampleHolder =
+          profile::sample_holder_t<typename Config::SecondaryAllocator>;
+        if (
+          void* secondary =
+            SampleHolder::allocate([size]() -> stl::Pair<size_t, size_t> {
+              return {size, natural_alignment(size)};
+            }))
+        {
+          secondary = Conts::success(secondary, size, true);
+          return CheckInit::check_init(
+            [secondary]() { return secondary; },
+            [](Allocator*, void* result) { return result; },
+            secondary);
+        }
+      }
       auto domesticate =
         [this](freelist::QueuePtr p) SNMALLOC_FAST_PATH_LAMBDA {
           return capptr_domesticate<Config>(backend_state_ptr(), p);
@@ -646,6 +677,7 @@ namespace snmalloc
       auto* fl = &small_fast_free_lists[sizeclass];
       if (SNMALLOC_LIKELY(!fl->empty()))
       {
+        alloc_stats.on_small_alloc_fast(sizeclass);
         auto p = fl->take(key, domesticate);
         return finish_alloc<Conts>(p, size);
       }
@@ -705,16 +737,19 @@ namespace snmalloc
               {
                 // Cannot allocate something that is more that half the size of
                 // the address space
+                profile::cancel_sample<Config>();
                 return Conts::failure(size);
               }
 
               // Check if secondary allocator wants to offer the memory
+              profile::prepare_large_sample<Config>(size);
               void* result = Config::SecondaryAllocator::allocate(
                 [size]() -> stl::Pair<size_t, size_t> {
                   return {size, natural_alignment(size)};
                 });
               if (result != nullptr)
               {
+                profile::cancel_sample<Config>();
                 return Conts::success(result, size, true);
               }
 
@@ -748,9 +783,11 @@ namespace snmalloc
                 // `success`.
                 auto p = capptr_reveal(
                   capptr_chunk_is_alloc(capptr_to_user_address_control(chunk)));
+                profile::finalize_sample<Config>(p, size, round_size(size));
                 return Conts::success(p, size);
               }
 
+              profile::cancel_sample<Config>();
               return Conts::failure(size);
             },
             [](Allocator* a, size_t size) SNMALLOC_FAST_PATH_LAMBDA {
@@ -768,6 +805,35 @@ namespace snmalloc
       freelist::Iter<>& fast_free_list,
       size_t size) noexcept(noexcept(Conts::failure(0)))
     {
+      // With refill sampling the refill makes non-tail calls. Inlined into
+      // malloc, the values live across them force callee-saved register
+      // saves on every allocation, so keep the body out of line.
+      if constexpr (profile::refill_sampling)
+        return small_refill_sampled<Conts, CheckInit>(
+          sizeclass, fast_free_list, size);
+      else
+        return small_refill_body<Conts, CheckInit>(
+          sizeclass, fast_free_list, size);
+    }
+
+    template<typename Conts, typename CheckInit>
+    SNMALLOC_SLOW_PATH void* small_refill_sampled(
+      smallsizeclass_t sizeclass,
+      freelist::Iter<>& fast_free_list,
+      size_t size) noexcept(noexcept(Conts::failure(0)))
+    {
+      return small_refill_body<Conts, CheckInit>(
+        sizeclass, fast_free_list, size);
+    }
+
+    template<typename Conts, typename CheckInit>
+    SNMALLOC_FAST_PATH void* small_refill_body(
+      smallsizeclass_t sizeclass,
+      freelist::Iter<>& fast_free_list,
+      size_t size) noexcept(noexcept(Conts::failure(0)))
+    {
+      profile::prepare_refill_sample<Config>(
+        sizeclass, sizeclass_to_size(sizeclass), size);
       void* result = Config::SecondaryAllocator::allocate(
         [size]() -> stl::Pair<size_t, size_t> {
           return {size, natural_alignment(size)};
@@ -775,6 +841,7 @@ namespace snmalloc
 
       if (result != nullptr)
       {
+        profile::cancel_sample<Config>();
         result = Conts::success(result, size, true);
 
         // We need to check for initialisation here in the case where
@@ -814,8 +881,17 @@ namespace snmalloc
           [this](freelist::QueuePtr p) SNMALLOC_FAST_PATH_LAMBDA {
             return capptr_domesticate<Config>(backend_state_ptr(), p);
           };
+        const size_t rsize = sizeclass_to_size(sizeclass);
+        uint16_t transferred = 0;
         auto [p, still_active] = BackendSlabMetadata::alloc_free_list(
-          domesticate, meta, fast_free_list, entropy, sizeclass);
+          domesticate,
+          meta,
+          fast_free_list,
+          entropy,
+          sizeclass,
+          profile::refill_transfer_limit<Config>(sizeclass, rsize),
+          transferred);
+        profile::refill_debit<Config>(sizeclass, rsize, transferred);
 
         if (still_active)
         {
@@ -827,7 +903,9 @@ namespace snmalloc
           laden.insert(meta);
         }
 
+        alloc_stats.on_small_refill(sizeclass);
         auto r = finish_alloc<Conts>(p, size);
+        profile::finalize_sample<Config>(r, size, rsize);
         return ticker.check_tick(r);
       }
       return small_refill_slow<Conts, CheckInit>(
@@ -861,6 +939,7 @@ namespace snmalloc
 
           if (slab == nullptr)
           {
+            profile::cancel_sample<Config>();
             return Conts::failure(sizeclass_to_size(sizeclass));
           }
 
@@ -875,8 +954,16 @@ namespace snmalloc
             [this](freelist::QueuePtr p) SNMALLOC_FAST_PATH_LAMBDA {
               return capptr_domesticate<Config>(backend_state_ptr(), p);
             };
+          uint16_t transferred = 0;
           auto [p, still_active] = BackendSlabMetadata::alloc_free_list(
-            domesticate, meta, fast_free_list, entropy, sizeclass);
+            domesticate,
+            meta,
+            fast_free_list,
+            entropy,
+            sizeclass,
+            profile::refill_transfer_limit<Config>(sizeclass, rsize),
+            transferred);
+          profile::refill_debit<Config>(sizeclass, rsize, transferred);
 
           if (still_active)
           {
@@ -888,7 +975,9 @@ namespace snmalloc
             laden.insert(meta);
           }
 
+          alloc_stats.on_small_refill(sizeclass);
           auto r = finish_alloc<Conts>(p, size);
+          profile::finalize_sample<Config>(r, size, rsize);
           return ticker.check_tick(r);
         },
         [](Allocator* a, size_t size) SNMALLOC_FAST_PATH_LAMBDA {
@@ -1042,11 +1131,13 @@ namespace snmalloc
        */
       p_raw = __builtin_cheri_offset_set(p_raw, 0);
 #endif
+
       capptr::AllocWild<void> p_wild =
         capptr_from_client(const_cast<void*>(p_raw));
       auto p_tame = capptr_domesticate<Config>(backend_state_ptr(), p_wild);
       const PagemapEntry& entry =
         Config::Backend::get_metaentry(address_cast(p_tame));
+      profile::on_dealloc<Config>(p_tame.unsafe_ptr(), entry);
 
       /*
        * p_tame may be nullptr, even if p_raw/p_wild are not, in the case
@@ -1062,6 +1153,7 @@ namespace snmalloc
        */
       if (SNMALLOC_LIKELY(public_state() == entry.get_remote()))
       {
+        alloc_stats.on_local_dealloc(entry.get_sizeclass());
         dealloc_cheri_checks(p_tame.unsafe_ptr());
         dealloc_local_object(p_tame, entry);
         return;
@@ -1129,6 +1221,7 @@ namespace snmalloc
 
         // Remove from set of fully used slabs.
         meta->node.remove();
+        meta->release_client_meta(entry.get_sizeclass());
 
         Config::Backend::dealloc_chunk(
           get_backend_local_state(), *meta, p, size, entry.get_sizeclass());
@@ -1229,6 +1322,7 @@ namespace snmalloc
         // TODO delay the clear to the next user of the slab, or teardown so
         // don't touch the cache lines at this point in snmalloc_check_client.
         auto start = clear_slab(meta, sizeclass);
+        meta->release_client_meta(sizeclass_t::from_small_class(sizeclass));
 
         Config::Backend::dealloc_chunk(
           get_backend_local_state(),
@@ -1322,6 +1416,7 @@ namespace snmalloc
         // Check if we have space for the remote deallocation
         if (SNMALLOC_LIKELY(remote_dealloc_cache.reserve_space(entry)))
         {
+          alloc_stats.on_remote_dealloc(entry.get_sizeclass());
           remote_dealloc_cache.template dealloc<sizeof(Allocator)>(
             entry.get_slab_metadata(), p_tame, &entropy);
 #ifdef SNMALLOC_TRACING
@@ -1372,6 +1467,7 @@ namespace snmalloc
             sizeclass_full_to_size(entry.get_sizeclass()),
             address_cast(entry.get_slab_metadata()));
 #endif
+          alloc_stats.on_remote_dealloc(entry.get_sizeclass());
           remote_dealloc_cache.template dealloc<sizeof(Allocator)>(
             entry.get_slab_metadata(), p, &entropy);
 

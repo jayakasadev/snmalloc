@@ -27,7 +27,11 @@
 #  endif
 #  define SNMALLOC_THREAD_TEARDOWN_DEFINED
 extern "C" int __cxa_thread_atexit_impl(void(func)(void*), void*, void*);
-extern "C" void* __dso_handle;
+// Declared here to match libstdc++, which may already have declared
+// __dso_handle with C++ linkage via STL headers pulled in by snmalloc's
+// profile sources.  `weak` lets the linker accept whichever definition the
+// CRT provides.
+__attribute__((weak)) extern void* __dso_handle;
 #endif
 
 #if defined(SNMALLOC_USE_CXX11_DESTRUCTORS)
@@ -110,6 +114,10 @@ namespace snmalloc
 
     static void teardown()
     {
+      // A sample prepared for an allocation this thread never made would
+      // otherwise keep its pool node. No-op unless profiling is built.
+      profile::cancel_sample<Config>();
+
       // No work required for teardown.
       if (alloc == &default_alloc)
         return;
